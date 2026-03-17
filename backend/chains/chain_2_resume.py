@@ -1,0 +1,380 @@
+import os
+import json
+import re
+from langchain_core.prompts import ChatPromptTemplate
+from config.models import CHAIN_2_LLM, ainvoke_with_limit
+from schemas.models import ResumeClaims
+
+
+def get_chain_2_prompt() -> ChatPromptTemplate:
+    prompt_version = os.environ.get("PROMPT_VERSION", "v1")
+    prompt_path = os.path.join(os.path.dirname(__file__), "..", "prompts", prompt_version, "chain_2_resume_parsing.txt")
+    
+    with open(prompt_path, "r") as f:
+        system_prompt = f.read()
+
+    return ChatPromptTemplate.from_messages([
+        ("system", system_prompt),
+        ("human", "Here is the candidate's parsed resume in Markdown format:\n\n{resume_text}")
+    ])
+
+chain_2_structured_parser = get_chain_2_prompt() | CHAIN_2_LLM.with_structured_output(ResumeClaims)
+chain_2_raw_parser = get_chain_2_prompt() | CHAIN_2_LLM
+CHAIN_2_USE_STRUCTURED = os.environ.get("CHAIN_2_USE_STRUCTURED", "0").strip().lower() in {"1", "true", "yes"}
+
+
+def _response_text(response) -> str:
+    if isinstance(response, str):
+        return response
+    content = getattr(response, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+                elif isinstance(text, dict):
+                    nested = text.get("value") or text.get("content")
+                    if isinstance(nested, str):
+                        parts.append(nested)
+        return "\n".join(parts)
+    return str(content)
+
+
+def _safe_parse_json(text: str) -> dict:
+    clean = (text or "").strip()
+    if not clean:
+        return {}
+
+    clean = re.sub(r"^```[a-zA-Z]*\n?", "", clean)
+    clean = re.sub(r"\n?```$", "", clean)
+    clean = clean.strip()
+
+    start = clean.find("{")
+    end = clean.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        clean = clean[start : end + 1]
+
+    try:
+        return json.loads(clean)
+    except Exception:
+        pass
+
+    try:
+        from json_repair import repair_json
+
+        repaired = repair_json(clean)
+        parsed = json.loads(repaired)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _coerce_optional_float(value):
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if not text:
+            return None
+        # Handle forms like "3+ years", "~2.5", "4 yrs"
+        match = re.search(r"-?\d+(?:\.\d+)?", text)
+        if not match:
+            return None
+        try:
+            return float(match.group(0))
+        except Exception:
+            return None
+    return None
+
+
+def _split_maybe_list_string(value: str) -> list[str]:
+    text = (value or "").strip()
+    if not text:
+        return []
+
+    # If model returned a JSON array as a string, parse it first.
+    if text.startswith("[") and text.endswith("]"):
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                return [str(item).strip() for item in parsed if str(item).strip()]
+        except Exception:
+            pass
+
+    normalized = text.replace("\r", "\n")
+    normalized = re.sub(r"[•\t]", "\n", normalized)
+    pieces = re.split(r"[\n,;|]+", normalized)
+    return [piece.strip(" -").strip() for piece in pieces if piece.strip(" -").strip()]
+
+
+def _coerce_list_field(value) -> list:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        return [value]
+    if isinstance(value, str):
+        return _split_maybe_list_string(value)
+    return []
+
+
+def _extract_best_email(text: str) -> str:
+    matches = re.findall(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", text or "", re.IGNORECASE)
+    return matches[0] if matches else "unknown@example.local"
+
+
+def _extract_best_github_url(text: str) -> str | None:
+    if not text:
+        return None
+
+    url_match = re.search(r"https?://(?:www\.)?github\.com/[A-Za-z0-9_.-]+", text, re.IGNORECASE)
+    if url_match:
+        return url_match.group(0).rstrip(").,]}")
+
+    username_match = re.search(r"\bgithub\.com/([A-Za-z0-9_.-]+)\b", text, re.IGNORECASE)
+    if username_match:
+        return f"https://github.com/{username_match.group(1)}"
+    return None
+
+
+def _extract_name_from_resume(text: str) -> str:
+    for raw_line in (text or "").splitlines()[:10]:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if "@" in line or line.lower().startswith(("phone", "email", "github", "linkedin", "http")):
+            continue
+        if len(line) > 80:
+            continue
+        return line
+    return "Unknown Candidate"
+
+
+def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
+    text = resume_text or ""
+    text_lower = text.lower()
+
+    known_skills = [
+        "python", "java", "javascript", "typescript", "c#", "c++", "go", "rust",
+        "react", "angular", "node.js", "node", "asp.net", "dotnet", "sql", "mongodb",
+        "postgresql", "aws", "azure", "docker", "kubernetes", "ci/cd", "git", "github",
+        "microservices", "rest api", "graphql", "langchain", "llm", "rag",
+    ]
+    skills = []
+    for skill in known_skills:
+        if skill in text_lower:
+            canonical = skill.upper() if skill in {"c#", "c++", "sql"} else skill.title()
+            skills.append({"name": canonical, "claimed_years": None, "context": "Extracted from resume text"})
+
+    if not skills and text.strip():
+        skills = [
+            {
+                "name": "General Software Development",
+                "claimed_years": None,
+                "context": "Fallback extracted from resume when structured parse failed",
+            }
+        ]
+
+    education = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if re.search(r"\b(university|college|institute|school)\b", line, re.IGNORECASE):
+            education.append({"institution": line[:120], "degree": "Unknown", "graduation_year": None})
+            if len(education) >= 2:
+                break
+
+    return {
+        "name": _extract_name_from_resume(text),
+        "email": _extract_best_email(text),
+        "github_url": _extract_best_github_url(text),
+        "skills": skills[:30],
+        "companies": [],
+        "projects": [],
+        "education": education,
+    }
+
+
+def _normalize_resume_claims_payload(data: dict) -> dict:
+    payload = dict(data or {})
+
+    if "github_url" not in payload and payload.get("github") is not None:
+        payload["github_url"] = payload.get("github")
+
+    payload["name"] = str(payload.get("name") or "Unknown Candidate").strip() or "Unknown Candidate"
+    payload["email"] = str(payload.get("email") or "unknown@example.local").strip() or "unknown@example.local"
+
+    if payload.get("github_url") in ("", "null", "None"):
+        payload["github_url"] = None
+
+    for key in ("skills", "companies", "projects", "education"):
+        payload[key] = _coerce_list_field(payload.get(key))
+
+    normalized_skills = []
+    for raw_skill in payload.get("skills", []):
+        if isinstance(raw_skill, str):
+            name = raw_skill.strip()
+            if name:
+                normalized_skills.append(
+                    {
+                        "name": name,
+                        "claimed_years": None,
+                        "context": None,
+                    }
+                )
+            continue
+        if isinstance(raw_skill, dict):
+            name = (
+                raw_skill.get("name")
+                or raw_skill.get("skill")
+                or raw_skill.get("skill_name")
+                or ""
+            )
+            name = str(name).strip()
+            if not name:
+                continue
+            normalized_skills.append(
+                {
+                    "name": name,
+                    "claimed_years": _coerce_optional_float(raw_skill.get("claimed_years")),
+                    "context": raw_skill.get("context"),
+                }
+            )
+    payload["skills"] = normalized_skills
+
+    normalized_companies = []
+    for raw_company in payload.get("companies", []):
+        if isinstance(raw_company, str):
+            name = raw_company.strip()
+            if name:
+                normalized_companies.append(
+                    {
+                        "name": name,
+                        "title": "Unknown",
+                        "start_date": None,
+                        "end_date": None,
+                        "duration_years": None,
+                    }
+                )
+            continue
+        if isinstance(raw_company, dict):
+            name = str(raw_company.get("name") or raw_company.get("company") or "").strip()
+            title = str(raw_company.get("title") or raw_company.get("role") or "Unknown").strip() or "Unknown"
+            if not name:
+                continue
+            normalized_companies.append(
+                {
+                    "name": name,
+                    "title": title,
+                    "start_date": raw_company.get("start_date"),
+                    "end_date": raw_company.get("end_date"),
+                    "duration_years": _coerce_optional_float(raw_company.get("duration_years")),
+                }
+            )
+    payload["companies"] = normalized_companies
+
+    normalized_projects = []
+    for raw_project in payload.get("projects", []):
+        if isinstance(raw_project, str):
+            name = raw_project.strip()
+            if name:
+                normalized_projects.append(
+                    {
+                        "name": name,
+                        "description": "",
+                        "technologies": [],
+                    }
+                )
+            continue
+        if isinstance(raw_project, dict):
+            name = str(raw_project.get("name") or raw_project.get("project") or "").strip()
+            description = str(raw_project.get("description") or "").strip()
+            technologies = raw_project.get("technologies")
+            if isinstance(technologies, str):
+                technologies = [part.strip() for part in technologies.split(",") if part.strip()]
+            if not isinstance(technologies, list):
+                technologies = []
+            technologies = [str(item).strip() for item in technologies if str(item).strip()]
+            if not name:
+                continue
+            normalized_projects.append(
+                {
+                    "name": name,
+                    "description": description,
+                    "technologies": technologies,
+                }
+            )
+    payload["projects"] = normalized_projects
+
+    normalized_education = []
+    for raw_edu in payload.get("education", []):
+        if isinstance(raw_edu, str):
+            institution = raw_edu.strip()
+            if institution:
+                normalized_education.append(
+                    {
+                        "institution": institution,
+                        "degree": "Unknown",
+                        "graduation_year": None,
+                    }
+                )
+            continue
+        if isinstance(raw_edu, dict):
+            institution = str(raw_edu.get("institution") or raw_edu.get("school") or "").strip()
+            degree = str(raw_edu.get("degree") or raw_edu.get("qualification") or "Unknown").strip() or "Unknown"
+            if not institution:
+                continue
+            normalized_education.append(
+                {
+                    "institution": institution,
+                    "degree": degree,
+                    "graduation_year": raw_edu.get("graduation_year"),
+                }
+            )
+    payload["education"] = normalized_education
+
+    return payload
+
+
+async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
+    """
+    Executes Chain 2: extracts all claims from a Markdown resume into structured ResumeClaims.
+    """
+    if CHAIN_2_USE_STRUCTURED:
+        try:
+            result = await ainvoke_with_limit(chain_2_structured_parser, {"resume_text": resume_text})
+            if isinstance(result, ResumeClaims):
+                return result
+            if isinstance(result, dict):
+                return ResumeClaims.model_validate(_normalize_resume_claims_payload(result))
+        except Exception as structured_err:
+            print(f"[CHAIN2] Structured output parse failed, falling back to raw JSON parse: {structured_err}")
+
+    raw_response = await ainvoke_with_limit(chain_2_raw_parser, {"resume_text": resume_text})
+    raw_text = _response_text(raw_response)
+    parsed = _safe_parse_json(raw_text)
+    normalized = _normalize_resume_claims_payload(parsed)
+
+    if not any(normalized.get(key) for key in ("skills", "companies", "projects", "education")):
+        heuristic = _heuristic_resume_claims_fallback(resume_text)
+        normalized = _normalize_resume_claims_payload(heuristic)
+        print(
+            "[CHAIN2] Used heuristic fallback claims extraction "
+            f"(skills={len(normalized.get('skills', []))}, companies={len(normalized.get('companies', []))}, "
+            f"projects={len(normalized.get('projects', []))}, education={len(normalized.get('education', []))})"
+        )
+
+    print(
+        "[CHAIN2] Parsed claims "
+        f"(skills={len(normalized.get('skills', []))}, companies={len(normalized.get('companies', []))}, "
+        f"projects={len(normalized.get('projects', []))}, education={len(normalized.get('education', []))})"
+    )
+    return ResumeClaims.model_validate(normalized)

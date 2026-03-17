@@ -1,0 +1,592 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+import traceback
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pymupdf4llm
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from langchain_core.runnables import RunnableConfig
+
+from graphs.candidate_graph import compiled_candidate_graph
+from services.supabase_client import supabase
+
+router = APIRouter(prefix="/jobs/{job_id}/candidates", tags=["Candidates"])
+
+
+def _safe_json(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return {}
+        try:
+            parsed = json.loads(text)
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+
+def _parse_github_username(url: str | None) -> str:
+    if not url:
+        return ""
+    clean = str(url).strip().rstrip("/")
+    if not clean:
+        return ""
+    if "github.com/" in clean.lower():
+        return clean.split("github.com/")[-1].split("/")[0].strip("@")
+    return clean.split("/")[-1].strip("@")
+
+
+def _derive_years(parsed_claims: dict[str, Any], hr_assessment: dict[str, Any]) -> float:
+    companies = parsed_claims.get("companies") if isinstance(parsed_claims.get("companies"), list) else []
+    total = 0.0
+    for company in companies:
+        if not isinstance(company, dict):
+            continue
+        try:
+            duration = float(company.get("duration_years") or 0.0)
+        except Exception:
+            duration = 0.0
+        if duration > 0:
+            total += duration
+
+    if total > 0:
+        return round(total, 1)
+
+    exp = hr_assessment.get("experience") if isinstance(hr_assessment, dict) else {}
+    try:
+        return round(float((exp or {}).get("total_relevant_years") or 0.0), 1)
+    except Exception:
+        return 0.0
+
+
+def _derive_title_company(parsed_claims: dict[str, Any]) -> tuple[str, str]:
+    companies = parsed_claims.get("companies") if isinstance(parsed_claims.get("companies"), list) else []
+    if companies and isinstance(companies[0], dict):
+        title = str(companies[0].get("title") or "").strip()
+        company = str(companies[0].get("name") or "").strip()
+        return title or "Candidate", company or ""
+    return "Candidate", ""
+
+
+def _derive_education(parsed_claims: dict[str, Any]) -> str:
+    education = parsed_claims.get("education") if isinstance(parsed_claims.get("education"), list) else []
+    if not education or not isinstance(education[0], dict):
+        return ""
+    degree = str(education[0].get("degree") or "").strip()
+    institution = str(education[0].get("institution") or "").strip()
+    if degree and institution:
+        return f"{degree} · {institution}"
+    return degree or institution or ""
+
+
+def _extract_skill_buckets(validation_states: list[dict[str, Any]], technical_criteria: list[dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
+    confirmed: list[str] = []
+    unverifiable: list[str] = []
+    gaps: list[str] = []
+
+    for item in validation_states:
+        if not isinstance(item, dict):
+            continue
+        claim = str(item.get("claim") or "").strip()
+        state = str(item.get("state") or "").strip().upper()
+        if not claim:
+            continue
+        if state == "CONFIRMED":
+            confirmed.append(claim)
+        elif state == "UNVERIFIABLE":
+            unverifiable.append(claim)
+        elif state == "CONTRADICTED":
+            gaps.append(claim)
+
+    if not gaps:
+        for criterion in technical_criteria:
+            if not isinstance(criterion, dict):
+                continue
+            try:
+                adjusted = float(criterion.get("adjusted_score") or 0.0)
+            except Exception:
+                adjusted = 0.0
+            if adjusted < 0.5:
+                label = str(criterion.get("criterion") or "").strip()
+                if label:
+                    gaps.append(label)
+
+    return confirmed[:8], unverifiable[:8], gaps[:8]
+
+
+def _derive_recommendation(candidate_result: dict[str, Any], scores: dict[str, Any], reasoning: dict[str, Any]) -> str:
+    recommendation = (
+        candidate_result.get("recommendation")
+        or scores.get("recommendation")
+        or reasoning.get("recommendation")
+        or "Probe Before Deciding"
+    )
+    text = str(recommendation).strip()
+    if text not in {"Prioritise", "Consider", "Probe Before Deciding"}:
+        return "Probe Before Deciding"
+    return text
+
+
+def _derive_status(row: dict[str, Any], reasoning: dict[str, Any]) -> str:
+    status = row.get("status") or reasoning.get("ui_status") or "active"
+    status = str(status)
+    if status not in {"active", "shortlisted", "skipped"}:
+        return "active"
+    return status
+
+
+def _candidate_payload_from_row(row: dict[str, Any], rank: int) -> dict[str, Any]:
+    parsed_claims = _safe_json(row.get("parsed_claims"))
+    github_signals = _safe_json(row.get("github_signals"))
+    scores = _safe_json(row.get("scores"))
+    reasoning = _safe_json(row.get("reasoning"))
+    interview_questions_data = _safe_json(row.get("interview_questions"))
+    candidate_result = _safe_json(scores.get("candidate_result"))
+
+    candidate_name = str(
+        row.get("name")
+        or candidate_result.get("candidate_name")
+        or parsed_claims.get("name")
+        or "Unknown Candidate"
+    )
+    candidate_id = str(row.get("id"))
+
+    raw_final = candidate_result.get("final_score")
+    if raw_final is None:
+        raw_final = row.get("aggregate_score")
+    try:
+        raw_final = float(raw_final or 0.0)
+    except Exception:
+        raw_final = 0.0
+
+    final_score = raw_final * 100 if raw_final <= 1.0001 else raw_final
+
+    technical_raw = candidate_result.get("technical_score")
+    meta_raw = candidate_result.get("meta_score")
+    try:
+        technical = float(technical_raw) * 100 if technical_raw is not None and float(technical_raw) <= 1.0001 else float(technical_raw or 0.0)
+    except Exception:
+        technical = 0.0
+    try:
+        meta = float(meta_raw) * 100 if meta_raw is not None and float(meta_raw) <= 1.0001 else float(meta_raw or 0.0)
+    except Exception:
+        meta = 0.0
+
+    hr_modifier = candidate_result.get("hr_modifier") or scores.get("hr_modifier") or 1.0
+    try:
+        hr_modifier = float(hr_modifier)
+    except Exception:
+        hr_modifier = 1.0
+
+    technical_criteria = candidate_result.get("technical_criteria") if isinstance(candidate_result.get("technical_criteria"), list) else []
+    meta_criteria = candidate_result.get("meta_criteria") if isinstance(candidate_result.get("meta_criteria"), list) else []
+    hr_assessment = _safe_json(candidate_result.get("hr_assessment"))
+    validation_states = candidate_result.get("validation_states") if isinstance(candidate_result.get("validation_states"), list) else []
+
+    confirmed_skills, unverifiable_skills, gap_skills = _extract_skill_buckets(validation_states, technical_criteria)
+
+    recommendation = _derive_recommendation(candidate_result, scores, reasoning)
+
+    title, company = _derive_title_company(parsed_claims)
+    years = _derive_years(parsed_claims, hr_assessment)
+    education = _derive_education(parsed_claims)
+
+    location = (
+        _safe_json(hr_assessment.get("location")).get("candidate_location")
+        if isinstance(hr_assessment, dict)
+        else None
+    ) or "Unknown"
+
+    structured_questions = _safe_json(interview_questions_data.get("structured"))
+    if not structured_questions:
+        structured_questions = {
+            "verification_questions": [],
+            "depth_questions": [],
+            "gap_questions": [],
+        }
+
+    github_url = str(row.get("github_url") or parsed_claims.get("github_url") or "")
+    github_username = _parse_github_username(github_url)
+
+    payload = {
+        "id": candidate_id,
+        "candidate_id": candidate_id,
+        "candidate_name": candidate_name,
+        "name": candidate_name,
+        "title": title,
+        "company": company,
+        "years": years,
+        "score": round(final_score),
+        "technical": round(technical),
+        "meta": round(meta),
+        "hr_modifier": hr_modifier,
+        "recommendation": recommendation,
+        "github": github_username,
+        "github_url": github_url,
+        "confirmed_skills": confirmed_skills,
+        "unverifiable_skills": unverifiable_skills,
+        "gap_skills": gap_skills,
+        "standout": (candidate_result.get("standout_signals") or [""])[0] if isinstance(candidate_result.get("standout_signals"), list) else "",
+        "concern": (candidate_result.get("concerns") or [""])[0] if isinstance(candidate_result.get("concerns"), list) else "",
+        "rank": rank,
+        "education": education,
+        "location": location,
+        "status": _derive_status(row, reasoning),
+        "created_at": row.get("created_at"),
+        "aggregate_score": row.get("aggregate_score"),
+        "parse_status": row.get("parse_status"),
+        "enrichment_status": row.get("enrichment_status"),
+        "github_enrichment_status": candidate_result.get("github_enrichment_status") or row.get("enrichment_status"),
+        "candidate_result": candidate_result,
+        "technical_criteria": technical_criteria,
+        "meta_criteria": meta_criteria,
+        "hr_assessment": hr_assessment,
+        "standout_signals": candidate_result.get("standout_signals") or [],
+        "concerns": candidate_result.get("concerns") or [],
+        "pool_context": candidate_result.get("pool_context") or "",
+        "interview_questions": interview_questions_data.get("flat") if isinstance(interview_questions_data.get("flat"), list) else candidate_result.get("interview_questions") or [],
+        "interview_questions_structured": structured_questions,
+        "validation_states": validation_states,
+        "parsed_claims": parsed_claims,
+        "github_signals": github_signals,
+    }
+
+    return payload
+
+
+async def _extract_resume_markdown(file: UploadFile) -> str:
+    filename = file.filename or "resume"
+    suffix = Path(filename).suffix.lower()
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix or ".txt", mode="wb") as tmp:
+        content = await file.read()
+        tmp.write(content)
+        tmp_path = tmp.name
+
+    if suffix == ".pdf":
+        md_text = pymupdf4llm.to_markdown(tmp_path)
+
+        # Prevent lost/merged links from layout parser output.
+        try:
+            import pymupdf
+
+            doc = pymupdf.open(tmp_path)
+            all_uris = []
+            for page in doc:
+                for link in page.get_links():
+                    if link.get("kind") == pymupdf.LINK_URI and link.get("uri"):
+                        all_uris.append(link.get("uri"))
+            doc.close()
+
+            if all_uris:
+                md_text += "\n\n--- Extracted PDF Links ---\n" + "\n".join(all_uris)
+        except Exception:
+            pass
+        return md_text
+
+    # Basic text fallback for non-PDF uploads.
+    try:
+        return content.decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+
+def _recompute_ranks(job_id: str) -> None:
+    try:
+        ranked = (
+            supabase.table("candidates")
+            .select("id, aggregate_score")
+            .eq("job_id", job_id)
+            .order("aggregate_score", desc=True)
+            .execute()
+        )
+        for idx, row in enumerate(ranked.data or [], start=1):
+            supabase.table("candidates").update({"rank": idx}).eq("id", row.get("id")).execute()
+    except Exception:
+        pass
+
+
+async def _run_candidate_pipeline(initial_state: dict[str, Any], candidate_id: str, job_id: str) -> None:
+    node_order = [
+        "warmup_embeddings",
+        "parse_resume",
+        "github_enrichment",
+        "embed_resume",
+        "cross_validate",
+        "score_candidate",
+        "run_chain_3a",
+        "merge_final_score",
+        "generate_questions",
+        "write_candidate_result",
+    ]
+    node_progress = {name: idx + 1 for idx, name in enumerate(node_order)}
+
+    try:
+        print(f"[PIPELINE] Starting candidate pipeline candidate_id={candidate_id} job_id={job_id}")
+        supabase.table("jobs").update(
+            {
+                "status": "processing",
+                "progress": 35,
+                "current_step": "Screening candidate",
+            }
+        ).eq("id", job_id).execute()
+
+        config = RunnableConfig(recursion_limit=80)
+        async for event in compiled_candidate_graph.astream(initial_state, config=config):
+            for node_name, node_state in event.items():
+                updates: dict[str, Any] = {}
+                if node_name == "parse_resume":
+                    updates["parse_status"] = node_state.get("parse_status", "parsed")
+                elif node_name == "github_enrichment":
+                    updates["enrichment_status"] = node_state.get("enrichment_status", "completed")
+                elif node_name == "embed_resume":
+                    updates["embeddings_stored"] = True
+
+                if updates:
+                    supabase.table("candidates").update(updates).eq("id", candidate_id).execute()
+
+                node_idx = node_progress.get(node_name, 1)
+                progress = min(95, 35 + int((node_idx / len(node_order)) * 60))
+                supabase.table("jobs").update(
+                    {
+                        "status": "processing",
+                        "progress": progress,
+                        "current_step": node_name.replace("_", " "),
+                    }
+                ).eq("id", job_id).execute()
+
+        _recompute_ranks(job_id)
+        supabase.table("jobs").update(
+            {
+                "status": "complete",
+                "progress": 100,
+                "current_step": "Screening complete",
+            }
+        ).eq("id", job_id).execute()
+        print(f"[PIPELINE] Completed candidate pipeline candidate_id={candidate_id} job_id={job_id}")
+    except Exception as e:
+        print(f"[PIPELINE] Candidate pipeline failed candidate_id={candidate_id} job_id={job_id}: {e}")
+        traceback.print_exc()
+        supabase.table("candidates").update(
+            {
+                "parse_status": "failed",
+                "enrichment_status": "failed",
+            }
+        ).eq("id", candidate_id).execute()
+        supabase.table("jobs").update(
+            {
+                "status": "failed",
+                "current_step": f"Candidate failed: {str(e)[:120]}",
+            }
+        ).eq("id", job_id).execute()
+
+
+def _enqueue_candidate_pipeline(initial_state: dict[str, Any], candidate_id: str, job_id: str) -> None:
+    asyncio.create_task(_run_candidate_pipeline(initial_state, candidate_id, job_id))
+
+
+async def _create_candidate_and_enqueue(
+    *,
+    job_id: str,
+    candidate_name: str,
+    candidate_email: str,
+    github_url: str,
+    resume_text: str,
+) -> dict[str, Any]:
+    try:
+        job_res = supabase.table("jobs").select("id, tenant_id").eq("id", job_id).limit(1).execute()
+        if not job_res.data:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+        tenant_id = job_res.data[0]["tenant_id"]
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to load job metadata: {e}")
+
+    candidate_id = str(uuid4())
+    safe_name = candidate_name.strip() or f"Candidate {candidate_id[:8]}"
+    safe_email = candidate_email.strip() if candidate_email.strip() else f"candidate-{candidate_id[:8]}@example.local"
+
+    try:
+        supabase.table("candidates").insert(
+            {
+                "id": candidate_id,
+                "job_id": job_id,
+                "tenant_id": tenant_id,
+                "name": safe_name,
+                "email": safe_email,
+                "github_url": github_url or None,
+                "parse_status": "processing",
+                "enrichment_status": "processing",
+                "embeddings_stored": False,
+            }
+        ).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create candidate record: {e}")
+
+    initial_state = {
+        "candidate_id": candidate_id,
+        "job_id": job_id,
+        "tenant_id": tenant_id,
+        "resume_text": resume_text,
+        "github_url": github_url or None,
+    }
+
+    _enqueue_candidate_pipeline(initial_state, candidate_id, job_id)
+
+    return {
+        "candidate_id": candidate_id,
+        "status": "processing",
+    }
+
+
+@router.post("/upload")
+async def upload_candidate(
+    job_id: str,
+    file: UploadFile = File(...),
+    github_url: str = Form(""),
+    candidate_name: str = Form(""),
+    candidate_email: str = Form(""),
+):
+    filename = file.filename or ""
+    if not filename:
+        raise HTTPException(status_code=400, detail="Missing resume file")
+
+    try:
+        resume_text = await _extract_resume_markdown(file)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to parse resume: {e}")
+
+    inferred_name = candidate_name or Path(filename).stem.replace("_", " ").strip()
+    return await _create_candidate_and_enqueue(
+        job_id=job_id,
+        candidate_name=inferred_name,
+        candidate_email=candidate_email,
+        github_url=github_url,
+        resume_text=resume_text,
+    )
+
+
+@router.post("/test-upload")
+async def test_upload_candidate(
+    job_id: str,
+    file: UploadFile = File(...),
+    github_url: str = Form(""),
+    candidate_name: str = Form("Test Candidate"),
+    candidate_email: str = Form(""),
+):
+    """Backwards-compatible alias for Swagger/manual testing."""
+    return await upload_candidate(
+        job_id=job_id,
+        file=file,
+        github_url=github_url,
+        candidate_name=candidate_name,
+        candidate_email=candidate_email,
+    )
+
+
+@router.get("")
+@router.get("/")
+async def list_candidates(job_id: str):
+    try:
+        result = (
+            supabase.table("candidates")
+            .select("*")
+            .eq("job_id", job_id)
+            .order("aggregate_score", desc=True)
+            .execute()
+        )
+        rows = result.data or []
+        if not rows:
+            return []
+
+        payload = [_candidate_payload_from_row(row, rank=idx + 1) for idx, row in enumerate(rows)]
+        return payload
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list candidates: {e}")
+
+
+@router.get("/{candidate_id}")
+async def get_candidate(job_id: str, candidate_id: str):
+    try:
+        result = (
+            supabase.table("candidates")
+            .select("*")
+            .eq("job_id", job_id)
+            .eq("id", candidate_id)
+            .limit(1)
+            .execute()
+        )
+        if not result.data:
+            raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
+
+        # Rank is computed from sorted candidate list for deterministic ordering.
+        ranked = (
+            supabase.table("candidates")
+            .select("id")
+            .eq("job_id", job_id)
+            .order("aggregate_score", desc=True)
+            .execute()
+        )
+        id_order = [row.get("id") for row in ranked.data or []]
+        rank = id_order.index(candidate_id) + 1 if candidate_id in id_order else 1
+
+        return _candidate_payload_from_row(result.data[0], rank=rank)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to get candidate: {e}")
+
+
+def _patch_candidate_status(candidate_id: str, status: str) -> None:
+    try:
+        supabase.table("candidates").update({"status": status}).eq("id", candidate_id).execute()
+        return
+    except Exception:
+        pass
+
+    # Fallback for DBs where `status` column is not yet migrated.
+    res = supabase.table("candidates").select("reasoning").eq("id", candidate_id).limit(1).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
+    reasoning = _safe_json(res.data[0].get("reasoning"))
+    reasoning["ui_status"] = status
+    supabase.table("candidates").update({"reasoning": reasoning}).eq("id", candidate_id).execute()
+
+
+@router.patch("/{candidate_id}/shortlist")
+async def shortlist_candidate(job_id: str, candidate_id: str):
+    try:
+        _patch_candidate_status(candidate_id, "shortlisted")
+        return {"status": "shortlisted", "job_id": job_id, "candidate_id": candidate_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to shortlist candidate: {e}")
+
+
+@router.patch("/{candidate_id}/skip")
+async def skip_candidate(job_id: str, candidate_id: str):
+    try:
+        _patch_candidate_status(candidate_id, "skipped")
+        return {"status": "skipped", "job_id": job_id, "candidate_id": candidate_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to skip candidate: {e}")
+
+
+@router.post("/bulk")
+async def upload_candidates(job_id: str):
+    return {"status": "uploaded", "count": 0, "job_id": job_id}

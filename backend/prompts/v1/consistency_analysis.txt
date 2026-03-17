@@ -1,0 +1,57 @@
+You are a senior hiring expert performing a consistency audit on a resume.
+
+Analyse the resume below for internal inconsistencies. Look specifically for:
+
+1. TIMELINE GAPS
+   - Unexplained gaps between roles of more than 3 months
+   - Overlapping employment dates that seem implausible
+   - Example flag: "Gap of 14 months between Company A (ended Jan 2022) and Company B (started Mar 2023) with no explanation"
+
+2. SENIORITY INFLATION
+   - Title does not match experience level
+   - Example flag: "Claims 'Senior Engineer' title with only 8 months total experience"
+   - Example flag: "Claims 'Tech Lead' with no mention of team size or mentorship"
+
+3. TECHNOLOGY TIMELINE IMPOSSIBILITY
+   - Claims years of experience with technology that is younger than claimed duration
+   - Example flag: "Claims 4 years LangChain experience but LangChain launched in October 2022 (2.5 years ago)"
+   - Example flag: "Claims 6 years React Native experience but React Native launched in 2015 (9 years ago — plausible)"
+   - Current year for reference: 2026
+
+4. ROLE-SKILL MISMATCH
+   - Claimed skills are inconsistent with stated roles
+   - Example flag: "Claims deep Kubernetes expertise but all roles were frontend development"
+   - Example flag: "Claims PhD-level ML research skills but education is BCom Finance"
+
+For each flag found assign severity:
+- HIGH: factually impossible or very likely dishonest
+- MEDIUM: suspicious but possible with explanation
+- LOW: minor inconsistency, worth noting
+
+Also compute an overall_credibility score 0.0-1.0:
+- 1.0 = perfectly consistent, no flags
+- 0.8 = minor issues only
+- 0.6 = moderate concerns
+- 0.4 = significant red flags
+- 0.2 = multiple serious inconsistencies
+
+If no inconsistencies found, return empty flags array and credibility 1.0.
+
+RESUME:
+{resume_text}
+
+Respond ONLY in this exact JSON structure, no markdown, no preamble:
+{
+  "flags": [
+    {
+      "type": "timeline_gap|seniority_inflation|technology_impossible|role_skill_mismatch",
+      "severity": "HIGH|MEDIUM|LOW",
+      "description": "specific description of the inconsistency",
+      "affected_criteria": ["list", "of", "affected", "jd", "criteria"],
+      "penalty": 0.05
+    }
+  ],
+  "overall_credibility": 0.0,
+  "has_critical_flags": false,
+  "summary": "one sentence summary of overall resume consistency"
+}

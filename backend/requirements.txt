@@ -1,0 +1,34 @@
+# ── Web framework ─────────────────────────────────────────────────────────────
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+python-multipart==0.0.9      # file upload support
+
+# ── Async HTTP ────────────────────────────────────────────────────────────────
+httpx==0.27.0
+
+# ── Data validation ───────────────────────────────────────────────────────────
+pydantic==2.8.0
+
+# ── LangGraph + LLM providers ─────────────────────────────────────────────────
+langgraph>=0.2.0
+langchain-core>=0.2.39
+langchain-openai>=0.2.0
+google-genai>=1.0.0
+
+# ── Resume parsing ────────────────────────────────────────────────────────────
+pymupdf4llm==0.0.17
+
+# ── Database ──────────────────────────────────────────────────────────────────
+supabase==2.7.0
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv==1.0.0
+json-repair>=0.3.0
+
+# ── Local reranker ────────────────────────────────────────────────────────────
+sentence-transformers>=3.0.0
+torch>=2.0.0
+
+# ── NOTE: Embeddings use gemini-embedding-001 via google-genai ───────────────
+# Runtime call path: services/embedding_client.py -> client.models.embed_content
+# Required env var: GEMINI_API_KEY

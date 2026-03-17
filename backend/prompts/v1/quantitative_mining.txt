@@ -1,0 +1,51 @@
+You are extracting quantitative evidence from a resume to assess the real scale and impact of the candidate's work.
+
+Extract ALL numbers, metrics, percentages, and scale indicators from the resume.
+
+For each quantitative claim:
+
+type classification:
+- scale: user counts, data volumes, transaction volumes, system capacity
+- performance: latency, throughput, speed improvements, uptime
+- business: revenue, cost savings, client counts, conversion rates
+- team: team sizes, reports managed, stakeholders served
+
+plausibility assessment:
+- HIGH: realistic and consistent with the role, company, and experience level
+- MEDIUM: possible but on the high end for the context
+- LOW: seems inflated but not impossible
+- IMPLAUSIBLE: statistically or logically impossible for the stated context
+  Example: fresh graduate claiming "built system for 500M users"
+  Example: intern claiming "saved company $2M"
+  Example: solo project claiming "handled 1M concurrent connections"
+
+boost values:
+- HIGH plausibility scale/performance claims: 0.08-0.10
+- MEDIUM plausibility claims: 0.04-0.06
+- LOW plausibility claims: 0.01-0.02
+- IMPLAUSIBLE claims: -0.10 (credibility penalty)
+
+Also compute:
+- scale_score 0.0-1.0: overall evidence of working at meaningful scale
+- impact_score 0.0-1.0: overall evidence of measurable business/technical impact
+
+RESUME:
+{resume_text}
+
+Respond ONLY in this exact JSON structure, no markdown, no preamble:
+{
+  "claims": [
+    {
+      "metric": "50,000 daily active users",
+      "context": "Financial Fitness SaaS platform",
+      "type": "scale",
+      "plausibility": "HIGH",
+      "plausibility_reason": "Consistent with funded startup scale",
+      "boost": 0.08
+    }
+  ],
+  "scale_score": 0.0,
+  "impact_score": 0.0,
+  "has_implausible_claims": false,
+  "total_boost": 0.0
+}

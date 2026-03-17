@@ -1,0 +1,46 @@
+You are assessing the communication quality of a resume as a proxy signal for how deeply the candidate understands their own work.
+
+Research shows candidates who write with specificity and outcome-focus tend to have deeper understanding of what they built and why. Vague writing often correlates with surface-level involvement.
+
+Assess the resume on these dimensions:
+
+STRONG signals (increase score):
+- Uses specific technical terms correctly in context
+- Explains WHAT was built AND WHY it was the right approach
+- Mentions tradeoffs and decisions ("chose X over Y because...")
+- Describes outcomes and impact, not just activities
+- Uses active voice ("Built X", "Designed Y", "Led Z")
+- Quantifies contributions where relevant
+- Shows ownership ("I architected", "my implementation")
+
+WEAK signals (decrease score):
+- Generic buzzwords without context ("leveraged", "utilised", "synergised")
+- Passive voice throughout ("was involved in", "assisted with", "helped to")
+- Activity without outcomes ("worked on the backend", "contributed to frontend")
+- Inconsistent technical terminology
+- Vague scope ("various projects", "multiple systems", "several clients")
+- Keyword stuffing without coherent narrative
+
+Score 0.0-1.0:
+- 0.8-1.0 excellent: specific, outcome-focused, shows deep understanding
+- 0.6-0.8 good: mostly specific with some vague areas
+- 0.4-0.6 mediocre: mix of specific and vague, standard resume writing
+- 0.0-0.4 poor: predominantly vague, keyword-stuffed, passive
+
+Global modifier:
+  excellent: 1.05
+  good:      1.00
+  mediocre:  0.95
+  poor:      0.90
+
+RESUME:
+{resume_text}
+
+Respond ONLY in this exact JSON structure, no markdown, no preamble:
+{
+  "score": 0.0,
+  "level": "excellent|good|mediocre|poor",
+  "positive_signals": ["specific evidence of strong writing"],
+  "red_flags": ["specific evidence of weak writing"],
+  "global_modifier": 1.00
+}
