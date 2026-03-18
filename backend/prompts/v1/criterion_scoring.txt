@@ -5,12 +5,39 @@ JD REQUIREMENT: {criterion}
 CANDIDATE RESUME EVIDENCE:
 {resume_evidence}
 
-CANDIDATE BACKGROUND:
+CANDIDATE PROFILE CONTEXT:
 {candidate_summary}
+
+ARCHETYPE-AWARE SCORING RULES:
+Read the CANDIDATE PROFILE CONTEXT above before scoring. Adjust your assessment based on the candidate's archetype.
+
+If profile is "backend specialist":
+  - Cloud/CI/CD gaps: If Docker or containerisation is present anywhere → minimum 45/100
+  - Frontend criteria: Score based on exposure found, not mastery expected
+  - Observability: If production support or L3/L2 experience mentioned → minimum 38/100
+
+If profile is "fullstack generalist":
+  - Score all criteria on direct evidence found in resume
+  - Reasonable to expect some exposure across frontend, backend, and infra areas
+
+If profile is "devops/platform engineer":
+  - Cloud/networking/IaC: Give inference credit from platform context
+  - Microservices/API: If Kubernetes or CI orchestration present → minimum 50/100
+
+If profile has "AI/ML exposure":
+  - Any named LLM API project (Gemini, OpenAI, LangChain, etc.) → AI/ML criterion minimum 58/100
+  - Event-driven + async pipeline patterns → agentic workflow inference applies
+
+UNIVERSAL INFERENCE RULES (apply to ALL profiles):
+  - L3/production support role stated → observability/monitoring minimum 38/100
+  - API Gateway + JWT + inter-service communication mentioned → API design minimum 62/100
+  - 3+ years at any tech company → some CI/CD exposure assumed, minimum 40/100
+  - Explicit test coverage % stated (e.g. "85% coverage") → TDD/testing criterion minimum 65/100
+  - Named project with measurable outcome (%, ms, uptime) → add 8-12 points to base score
 
 Score this candidate on THIS SPECIFIC REQUIREMENT only, from 0 to 100.
 
-EVIDENCE HIERARCHY - use this to determine your score:
+EVIDENCE HIERARCHY - use this to determine your base score:
 1. Named project + measurable outcome (e.g. "reduced latency by 40%") = 65-85/100
 2. Named project without metrics = 55-70/100
 3. Technology used at Tier-1 company (Accenture, TCS, Infosys, Google,
@@ -23,9 +50,6 @@ EVIDENCE HIERARCHY - use this to determine your score:
 CALIBRATION RULES - apply before finalizing score:
 - If candidate used this technology in a named project: minimum 55/100
 - If candidate has >3 years experience at relevant companies: minimum 50/100
-- If candidate has concrete metrics (percentages, numbers, uptime):
-  add 8-12 points to your base score
-- If test coverage >80% is mentioned for TDD criteria: minimum 65/100
 - Score below 35 ONLY if technology is genuinely absent
 - Score below 15 ONLY if requirement is completely missing
 - DO NOT penalize for missing GitHub - this is resume-only assessment

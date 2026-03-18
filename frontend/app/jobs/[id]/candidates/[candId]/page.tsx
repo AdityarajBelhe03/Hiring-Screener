@@ -136,6 +136,15 @@ export default function CandidateDetailPage() {
   const metaContribution      = Math.round((candidate.meta / 100) * metaWeight)
   const hrContribution        = Math.round(hrComponent * hrWeight)
 
+  // GitHub bonus — mirrors backend merge_final_score logic exactly
+  const commits90    = Number((githubSignals as Record<string, unknown>)['commits_last_90_days'] || 0)
+  const originalRepos = Number((githubSignals as Record<string, unknown>)['original_repos'] || 0)
+  const githubBonus  = isGithubPath
+    ? (commits90 > 10 ? 0.05 : originalRepos >= 3 ? 0.03 : 0.01)
+    : 0
+  const githubBonusPct        = Math.round(githubBonus * 100)
+  const githubBonusContribution = Math.round(githubBonus * 0.05 * 100)
+
   const handleCopyQuestions = () => {
     const allQuestions = [
       ...interviewQuestions.verify.map((q) => q.question),
@@ -299,16 +308,36 @@ export default function CandidateDetailPage() {
             </CardHeader>
             <CardContent className="px-4 py-0 space-y-4">
               <div className="space-y-3">
-                <ScoreRow label="Technical" weight={techWeight} score={candidate.technical} contribution={technicalContribution} color="bg-primary" />
-                <ScoreRow label="Meta / Soft" weight={metaWeight} score={candidate.meta} contribution={metaContribution} color="bg-accent" />
+                <ScoreRow label="Technical" weight={techWeight} score={candidate.technical} color="bg-primary" />
+                <ScoreRow label="Meta / Soft" weight={metaWeight} score={candidate.meta} color="bg-accent" />
                 <div className="flex items-center gap-4">
                   <span className="w-24 text-sm text-foreground">HR Factor</span>
                   <span className="text-sm text-muted-foreground">{hrWeight}% weight</span>
                   <span className="text-xs text-muted-foreground bg-secondary px-2 py-0.5 rounded">
                     modifier {hrModifier.toFixed(2)} → {Math.round(hrComponent * 100)}%
                   </span>
-                  <span className="ml-auto text-sm font-medium text-foreground">+<AnimatedNumber value={hrContribution} /> pts</span>
+                  <div className="flex-1 max-w-48">
+                    <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                      <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round(hrComponent * 100)}%` }} />
+                    </div>
+                  </div>
+                  <span className="text-sm text-muted-foreground"><AnimatedNumber value={Math.round(hrComponent * 100)} suffix="%" /></span>
                 </div>
+                {isGithubPath && (
+                  <div className="flex items-center gap-4">
+                    <span className="w-24 text-sm text-foreground">GitHub Bonus</span>
+                    <span className="text-sm text-muted-foreground">5% weight</span>
+                    <span className="text-xs text-muted-foreground bg-secondary px-2 py-0.5 rounded">
+                      {commits90 > 10 ? `${commits90} commits → active` : originalRepos >= 3 ? `${originalRepos} repos → contributing` : 'sparse activity'}
+                    </span>
+                    <div className="flex-1 max-w-48">
+                      <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                        <div className="h-full rounded-full bg-violet-500" style={{ width: `${githubBonusPct * 2}%` }} />
+                      </div>
+                    </div>
+                    <span className="text-sm text-muted-foreground"><AnimatedNumber value={githubBonusPct} suffix="%" /></span>
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 border-t border-border flex items-center justify-between">
@@ -325,10 +354,21 @@ export default function CandidateDetailPage() {
                 </CollapsibleTrigger>
                 <CollapsibleContent className="pt-3">
                   <div className="text-sm text-muted-foreground bg-secondary/50 p-3 rounded font-mono space-y-1">
-                    <div>Score = (Technical × {techWeight/100}) + (Meta × {metaWeight/100}) + (normalize(HR) × {hrWeight/100})</div>
-                    <div>normalize(HR) = clamp((modifier − 0.80) / 0.35, 0, 1) = {hrComponent.toFixed(2)}</div>
-                    <div>Score = ({candidate.technical} × {techWeight/100}) + ({candidate.meta} × {metaWeight/100}) + ({Math.round(hrComponent * 100)} × {hrWeight/100})</div>
-                    <div className="pt-1 border-t border-border/50">= {technicalContribution} + {metaContribution} + {hrContribution} ≈ {candidate.score}</div>
+                    {isGithubPath ? (
+                      <>
+                        <div>Score = (Tech × {techWeight/100}) + (Meta × {metaWeight/100}) + (normalize(HR) × {hrWeight/100}) + (GitHub bonus × 0.05)</div>
+                        <div>normalize(HR) = clamp((modifier − 0.80) / 0.35, 0, 1) = {hrComponent.toFixed(2)}</div>
+                        <div>Score = ({candidate.technical} × {techWeight/100}) + ({candidate.meta} × {metaWeight/100}) + ({Math.round(hrComponent * 100)} × {hrWeight/100}) + ({githubBonusPct} × 0.05)</div>
+                        <div className="pt-1 border-t border-border/50">= {technicalContribution} + {metaContribution} + {hrContribution} + {githubBonusContribution} ≈ {candidate.score}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div>Score = (Tech × {techWeight/100}) + (Meta × {metaWeight/100}) + (normalize(HR) × {hrWeight/100})</div>
+                        <div>normalize(HR) = clamp((modifier − 0.80) / 0.35, 0, 1) = {hrComponent.toFixed(2)}</div>
+                        <div>Score = ({candidate.technical} × {techWeight/100}) + ({candidate.meta} × {metaWeight/100}) + ({Math.round(hrComponent * 100)} × {hrWeight/100})</div>
+                        <div className="pt-1 border-t border-border/50">= {technicalContribution} + {metaContribution} + {hrContribution} ≈ {candidate.score}</div>
+                      </>
+                    )}
                   </div>
                 </CollapsibleContent>
               </Collapsible>
@@ -604,13 +644,11 @@ function ScoreRow({
   label,
   weight,
   score,
-  contribution,
   color,
 }: {
   label: string
   weight: number
   score: number
-  contribution: number
   color: string
 }) {
   return (
@@ -623,7 +661,6 @@ function ScoreRow({
         </div>
       </div>
       <span className="text-sm text-muted-foreground"><AnimatedNumber value={score} suffix="%" /></span>
-      <span className="text-sm font-medium text-foreground">+<AnimatedNumber value={contribution} /> pts</span>
     </div>
   )
 }
@@ -641,6 +678,26 @@ function HRSignalBadge({ value, label }: { value?: string | null; label?: string
     <span className={`text-xs px-2 py-0.5 rounded ${color}`}>
       {label ? `${label}: ` : ''}{value}
     </span>
+  )
+}
+
+function MetaEvidenceCell({ evidence }: { evidence: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const isLong = evidence.length > 120
+  return (
+    <div>
+      <p className={`text-xs text-[#9CA3AF] leading-relaxed${!expanded && isLong ? ' line-clamp-2' : ''}`}>
+        {evidence}
+      </p>
+      {isLong && (
+        <button
+          onClick={(e) => { e.stopPropagation(); setExpanded(!expanded) }}
+          className="text-xs text-[#6366F1] mt-1 hover:underline focus:outline-none"
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -672,7 +729,7 @@ function MetaCriteriaSection({ metaCriteria }: { metaCriteria: MetaCriterionScor
         return (
           <div key={`${criterion}-${index}`} className="grid grid-cols-[1fr_260px_100px] gap-4 px-4 py-4 border-b border-[#2A2F3A] last:border-0 hover:bg-[#1F2230] transition-colors">
             <p className="text-sm font-medium text-[#E5E7EB] leading-snug">{criterion}</p>
-            <p className="text-xs text-[#9CA3AF] leading-relaxed line-clamp-3">{evidence || 'Assessed from candidate profile.'}</p>
+            <MetaEvidenceCell evidence={evidence || 'Assessed from candidate profile.'} />
             <div className="flex flex-col items-end gap-1.5">
               <span className="text-sm font-semibold" style={{ color: scoreColor }}>{score}/100</span>
               <div className="w-16 h-1.5 bg-[#2A2F3A] rounded-full overflow-hidden">

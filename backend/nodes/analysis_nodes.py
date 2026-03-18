@@ -395,6 +395,54 @@ CRITERION_SCORE_FALLBACK = {
 }
 
 
+def derive_profile_hint(parsed_claims: dict, depth_signals: dict) -> str:
+    """
+    Derives a one-liner profile type hint from already-computed parsed_claims
+    and depth_signals. Pure Python — no LLM, no extra latency.
+    """
+    claims = parsed_claims if isinstance(parsed_claims, dict) else {}
+    companies = claims.get("companies") or []
+    skills_raw = claims.get("skills") or []
+    skills = [str(s.get("name", "")).lower() for s in skills_raw if isinstance(s, dict)]
+    titles = " ".join(str(c.get("title", "")).lower() for c in companies if isinstance(c, dict))
+
+    is_backend = any(k in titles for k in ["backend", "java", "python", "spring", "api", "server"])
+    is_frontend = any(k in titles for k in ["frontend", "react", "angular", "ui ", "ux", "web dev"])
+    is_fullstack = any(k in titles for k in ["fullstack", "full stack", "full-stack"])
+    is_devops = any(k in titles for k in ["devops", "platform", "infrastructure", "sre", "reliability"])
+    is_mobile = any(k in titles for k in ["android", "ios", "mobile", "flutter", "react native"])
+
+    ai_terms = ["gemini", "openai", "langchain", "langgraph", "llm", "ml", "machine learning",
+                "huggingface", "transformers", "pytorch", "tensorflow", "sklearn"]
+    ai_skills = [s for s in skills if any(k in s for k in ai_terms)]
+
+    total_years = sum(
+        float(c.get("duration_years") or 0)
+        for c in companies
+        if isinstance(c, dict)
+    )
+
+    specialisation = (
+        "fullstack generalist" if is_fullstack
+        else "backend specialist" if is_backend and not is_frontend
+        else "frontend specialist" if is_frontend and not is_backend
+        else "devops/platform engineer" if is_devops
+        else "mobile engineer" if is_mobile
+        else "software engineer"
+    )
+
+    ai_note = (
+        f" with AI/ML exposure ({', '.join(ai_skills[:2])})"
+        if ai_skills else ""
+    )
+    exp_note = (
+        f"{total_years:.1f} yrs experience"
+        if total_years > 0 else "early career"
+    )
+
+    return f"{specialisation}{ai_note}, {exp_note}"
+
+
 def _extract_jd_criteria_for_scoring(state: CandidateState) -> list[dict]:
     jd_criteria = state.get("jd_criteria")
     if isinstance(jd_criteria, dict):
@@ -540,23 +588,45 @@ async def criterion_scoring_node(state: CandidateState) -> dict:
     if not technical_criteria:
         return {"criterion_llm_scores": {}}
 
-    companies = parsed_claims.get("companies", []) if isinstance(parsed_claims, dict) else []
-    skills_raw = parsed_claims.get("skills", []) if isinstance(parsed_claims, dict) else []
-    skills = [
-        str(skill.get("name", "")).strip()
-        for skill in skills_raw
-        if isinstance(skill, dict) and str(skill.get("name", "")).strip()
-    ]
-    company_names = [
-        str(company.get("name", "")).strip()
-        for company in companies[:3]
-        if isinstance(company, dict) and str(company.get("name", "")).strip()
-    ]
-    candidate_summary = (
-        f"Name: {parsed_claims.get('name', 'Unknown')}. "
-        f"Skills: {', '.join(skills[:20]) or 'Unknown'}. "
-        f"Companies: {', '.join(company_names) or 'Unknown'}."
+    depth_signals_raw = state.get("depth_signals") or {}
+    depth_per_skill = (
+        depth_signals_raw.get("per_skill", {})
+        if isinstance(depth_signals_raw, dict) else {}
     )
+
+    # Derive archetype hint — pure Python, no LLM
+    profile_hint = derive_profile_hint(
+        parsed_claims=parsed_claims if isinstance(parsed_claims, dict) else {},
+        depth_signals=depth_per_skill,
+    )
+
+    # Pull top 3 strongest depth signals for context
+    ranked_strengths = sorted(
+        [
+            (skill, info.get("level", "surface"), info.get("evidence", ""))
+            for skill, info in depth_per_skill.items()
+            if isinstance(info, dict) and info.get("level") in ("expert", "practitioner")
+        ],
+        key=lambda x: {"expert": 2, "practitioner": 1}.get(x[1], 0),
+        reverse=True,
+    )[:3]
+    strengths_text = "; ".join(
+        f"{skill} ({level})" for skill, level, _ in ranked_strengths
+    ) or "none identified yet"
+
+    companies = parsed_claims.get("companies", []) if isinstance(parsed_claims, dict) else []
+    company_names = [
+        str(c.get("name", "")).strip()
+        for c in companies[:3]
+        if isinstance(c, dict) and str(c.get("name", "")).strip()
+    ]
+
+    candidate_summary = (
+        f"Profile: {profile_hint}. "
+        f"Top strengths: {strengths_text}. "
+        f"Companies: {', '.join(company_names) or 'unknown'}."
+    )
+    print(f"[CRITERION_SCORE] candidate_summary='{candidate_summary}'")
 
     names: list[str] = []
     tasks = []
