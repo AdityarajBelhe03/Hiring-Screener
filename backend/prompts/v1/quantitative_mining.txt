@@ -29,6 +29,19 @@ Also compute:
 - scale_score 0.0-1.0: overall evidence of working at meaningful scale
 - impact_score 0.0-1.0: overall evidence of measurable business/technical impact
 
+IMPORTANT: Indian IT services company projects (Accenture, TCS,
+Infosys, Wipro, HCL, etc.) often use indirect quantitative language.
+Look carefully for:
+- Test coverage percentages (e.g. "90% coverage")
+- Defect reduction numbers (e.g. "reduced defects by 45%")
+- Performance improvements (e.g. "improved load time by 30%")
+- Uptime figures (e.g. "99% uptime")
+- Team delivery speed improvements
+- API response time improvements
+
+These are valid production-scale metrics even for services company work.
+Treat them as HIGH plausibility claims.
+
 RESUME:
 {resume_text}
 

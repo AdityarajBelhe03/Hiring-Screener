@@ -17,6 +17,29 @@ Evidence hierarchy:
 5. Academic background and institution quality
 6. Years of relevant experience
 
+SCORING CALIBRATION FOR META CRITERIA:
+
+"Mentorship and leadership":
+- Has "Senior" or "Lead" in title: minimum 0.45
+- Explicitly mentions code reviews: minimum 0.50
+- Mentions Agile ceremonies + team: minimum 0.45
+- Only score below 0.30 if candidate is clearly junior (< 1yr exp)
+
+"Collaboration and communication":
+- Work at services company (Accenture, TCS, client-facing work):
+  minimum 0.55 - client-facing work requires collaboration by definition
+- Multiple cross-functional projects: minimum 0.60
+- Only score below 0.35 if no team context whatsoever
+
+"Continuous learning":
+- Uses modern tech stack (React, TypeScript, cloud, Docker): minimum 0.50
+- Has certifications: add 0.10
+- Multiple technology generations in resume: minimum 0.55
+
+General rule: if the candidate has 3+ years at a major company,
+meta scores should rarely be below 0.45 - sustained employment
+at Tier-1 companies requires these skills by definition.
+
 TASK 2 - HR ASSESSMENT
 Return structured assessments for:
 - Work experience (relevant years, company quality, seniority progression, employment gaps > 6 months, recent role relevance)

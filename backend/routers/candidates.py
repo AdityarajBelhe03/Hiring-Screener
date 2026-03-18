@@ -11,10 +11,11 @@ from uuid import uuid4
 
 import pymupdf4llm
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from langchain_core.runnables import RunnableConfig
 
-from graphs.candidate_graph import compiled_candidate_graph
+from graphs.candidate_graph import compiled_candidate_graph  # noqa: F401 — kept for backward compat
+from services.pipeline_queue import pipeline_queue
 from services.supabase_client import supabase
+from services.token_budget import groq_token_budget
 
 router = APIRouter(prefix="/jobs/{job_id}/candidates", tags=["Candidates"])
 
@@ -316,19 +317,7 @@ def _recompute_ranks(job_id: str) -> None:
 
 
 async def _run_candidate_pipeline(initial_state: dict[str, Any], candidate_id: str, job_id: str) -> None:
-    node_order = [
-        "warmup_embeddings",
-        "parse_resume",
-        "github_enrichment",
-        "embed_resume",
-        "cross_validate",
-        "score_candidate",
-        "run_chain_3a",
-        "merge_final_score",
-        "generate_questions",
-        "write_candidate_result",
-    ]
-    node_progress = {name: idx + 1 for idx, name in enumerate(node_order)}
+    tenant_id = initial_state.get("tenant_id", "default")
 
     try:
         print(f"[PIPELINE] Starting candidate pipeline candidate_id={candidate_id} job_id={job_id}")
@@ -340,29 +329,12 @@ async def _run_candidate_pipeline(initial_state: dict[str, Any], candidate_id: s
             }
         ).eq("id", job_id).execute()
 
-        config = RunnableConfig(recursion_limit=80)
-        async for event in compiled_candidate_graph.astream(initial_state, config=config):
-            for node_name, node_state in event.items():
-                updates: dict[str, Any] = {}
-                if node_name == "parse_resume":
-                    updates["parse_status"] = node_state.get("parse_status", "parsed")
-                elif node_name == "github_enrichment":
-                    updates["enrichment_status"] = node_state.get("enrichment_status", "completed")
-                elif node_name == "embed_resume":
-                    updates["embeddings_stored"] = True
-
-                if updates:
-                    supabase.table("candidates").update(updates).eq("id", candidate_id).execute()
-
-                node_idx = node_progress.get(node_name, 1)
-                progress = min(95, 35 + int((node_idx / len(node_order)) * 60))
-                supabase.table("jobs").update(
-                    {
-                        "status": "processing",
-                        "progress": progress,
-                        "current_step": node_name.replace("_", " "),
-                    }
-                ).eq("id", job_id).execute()
+        # Run through PipelineQueue — enforces global + per-tenant concurrency limits.
+        # Automatically queues and waits if limits are reached; never drops a candidate.
+        await pipeline_queue.run_candidate_pipeline(
+            initial_state=initial_state,
+            tenant_id=tenant_id,
+        )
 
         _recompute_ranks(job_id)
         supabase.table("jobs").update(
@@ -585,6 +557,26 @@ async def skip_candidate(job_id: str, candidate_id: str):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to skip candidate: {e}")
+
+
+@router.get("/queue/stats")
+async def get_queue_stats(job_id: str):
+    """
+    Returns current pipeline queue and token budget statistics.
+    Useful for monitoring during large batch screening.
+    Responds to GET /jobs/{job_id}/candidates/queue/stats.
+    """
+    return {
+        "pipeline_queue": pipeline_queue.stats,
+        "token_budget": {
+            "current_tpm_usage": groq_token_budget.current_usage,
+            "tpm_limit": groq_token_budget.tpm_limit,
+            "safety_threshold": int(groq_token_budget.tpm_limit * groq_token_budget.safety_fraction),
+            "utilisation_pct": round(
+                groq_token_budget.current_usage / groq_token_budget.tpm_limit * 100, 1
+            ),
+        },
+    }
 
 
 @router.post("/bulk")

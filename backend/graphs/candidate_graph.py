@@ -29,13 +29,16 @@ def build_candidate_graph():
     graph.add_node("parse_resume", parse_resume_node)
     graph.add_node("classify_candidate", classify_candidate_node)
 
-    # Parallel superstep
+    # Parallel superstep (token-heavy analysis nodes)
     graph.add_node("github_enrichment", github_enrichment_node)
     graph.add_node("embed_resume", embed_resume_node)
     graph.add_node("consistency_analysis", consistency_analysis_node)
     graph.add_node("depth_extraction", depth_extraction_node)
     graph.add_node("quantitative_mining", quantitative_mining_node)
     graph.add_node("writing_quality", writing_quality_node)
+
+    # Criterion scoring is intentionally kept out of the first parallel burst
+    # to reduce TPM spikes that can starve other analysis nodes (e.g., QUANT).
     graph.add_node("criterion_scoring", criterion_scoring_node)
 
     # Sequential after parallel
@@ -55,9 +58,7 @@ def build_candidate_graph():
     graph.add_edge("classify_candidate", "depth_extraction")
     graph.add_edge("classify_candidate", "quantitative_mining")
     graph.add_edge("classify_candidate", "writing_quality")
-    graph.add_edge("classify_candidate", "criterion_scoring")
-
-    # Barrier: cross_validate runs after all parallel analysis nodes finish.
+    # Barrier: cross_validate runs after core parallel analysis nodes finish.
     graph.add_edge(
         [
             "github_enrichment",
@@ -66,12 +67,13 @@ def build_candidate_graph():
             "depth_extraction",
             "quantitative_mining",
             "writing_quality",
-            "criterion_scoring",
         ],
         "cross_validate",
     )
 
-    graph.add_edge("cross_validate", "score_candidate")
+    # Run criterion scoring after cross_validate to avoid first-wave token bursts.
+    graph.add_edge("cross_validate", "criterion_scoring")
+    graph.add_edge("criterion_scoring", "score_candidate")
     graph.add_edge("score_candidate", "run_chain_3a")
     graph.add_edge("run_chain_3a", "merge_final_score")
     graph.add_edge("merge_final_score", "generate_questions")

@@ -17,6 +17,19 @@ Analyse the resume below for internal inconsistencies. Look specifically for:
    - Example flag: "Claims 4 years LangChain experience but LangChain launched in October 2022 (2.5 years ago)"
    - Example flag: "Claims 6 years React Native experience but React Native launched in 2015 (9 years ago — plausible)"
    - Current year for reference: 2026
+   - Technology launch dates for timeline validation:
+     - LangChain: October 2022 (3.5 years ago max)
+     - LangGraph: January 2024 (2 years ago max)
+     - ChatGPT/GPT-4 API: March 2023 (3 years ago max)
+     - React: 2013 (13 years ago - long history claims are plausible)
+     - Node.js: 2009 (17 years ago - plausible)
+     - Docker: 2013 (13 years ago - plausible)
+     - Kubernetes: 2014 (12 years ago - plausible)
+     - Next.js: 2016 (10 years ago - plausible)
+   - Only flag TECHNOLOGY_IMPOSSIBLE if the claimed years exceed
+     the technology's actual age by more than 1 year.
+   - Do NOT flag established technologies (React, Node.js, Python,
+     Java, SQL) for timeline issues unless claim exceeds 20+ years.
 
 4. ROLE-SKILL MISMATCH
    - Claimed skills are inconsistent with stated roles

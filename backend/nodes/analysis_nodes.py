@@ -35,8 +35,19 @@ WRITING_PROMPT = load_prompt("writing_quality.txt")
 CRITERION_SCORING_PROMPT = load_prompt("criterion_scoring.txt")
 
 ANALYSIS_SEMAPHORE = asyncio.Semaphore(
-    max(1, int(os.environ.get("ANALYSIS_MAX_CONCURRENCY", "3")))
+    max(1, int(os.environ.get("ANALYSIS_MAX_CONCURRENCY", "2")))
 )
+CRITERION_SCORING_SEMAPHORE = asyncio.Semaphore(
+    max(1, int(os.environ.get("CRITERION_SCORING_MAX_CONCURRENCY", "1")))
+)
+
+CONSISTENCY_MAX_CHARS = max(1500, int(os.environ.get("CONSISTENCY_MAX_CHARS", "3500")))
+DEPTH_MAX_CHARS = max(1500, int(os.environ.get("DEPTH_MAX_CHARS", "3000")))
+QUANT_MAX_CHARS = max(1500, int(os.environ.get("QUANT_MAX_CHARS", "3500")))
+WRITING_MAX_CHARS = max(1200, int(os.environ.get("WRITING_MAX_CHARS", "3000")))
+CRITERION_RESUME_MAX_CHARS = max(800, int(os.environ.get("CRITERION_RESUME_MAX_CHARS", "1400")))
+CRITERION_SUMMARY_MAX_CHARS = max(200, int(os.environ.get("CRITERION_SUMMARY_MAX_CHARS", "400")))
+QUANT_LOCAL_MAX_RETRIES = max(1, int(os.environ.get("QUANT_LOCAL_MAX_RETRIES", "2")))
 
 
 def safe_parse_json(text: str, fallback: dict) -> dict:
@@ -143,6 +154,30 @@ async def _invoke_prompt(prompt: str):
         return await CHAIN_2_LLM.ainvoke(prompt)
 
 
+def _is_rate_limited_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return any(
+        marker in text
+        for marker in ("rate limit", "rate_limit_exceeded", "429", "tpm", "tokens per minute")
+    )
+
+
+def _extract_retry_after_seconds(exc: Exception) -> float | None:
+    text = str(exc)
+    patterns = (
+        r"try again in\s*([0-9]+(?:\.[0-9]+)?)s",
+        r"retry[_\s-]?after[:\s]*([0-9]+(?:\.[0-9]+)?)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            try:
+                return float(match.group(1))
+            except Exception:
+                pass
+    return None
+
+
 async def classify_candidate_node(state: CandidateState) -> dict:
     parsed_claims = state.get("parsed_claims") or {}
     raw_text = state.get("raw_resume_text") or state.get("resume_text") or ""
@@ -197,7 +232,7 @@ async def consistency_analysis_node(state: CandidateState) -> dict:
         return {"consistency_report": CONSISTENCY_FALLBACK}
 
     try:
-        prompt = CONSISTENCY_PROMPT.replace("{resume_text}", raw_text[:6000])
+        prompt = CONSISTENCY_PROMPT.replace("{resume_text}", raw_text[:CONSISTENCY_MAX_CHARS])
         response = await _invoke_prompt(prompt)
         data = safe_parse_json(_response_text(response), CONSISTENCY_FALLBACK)
         parsed = ConsistencyReport.model_validate(data).model_dump()
@@ -227,7 +262,7 @@ async def depth_extraction_node(state: CandidateState) -> dict:
     if not skills_list:
         return {"depth_signals": DEPTH_FALLBACK}
 
-    resume_content = raw_text[:5000]
+    resume_content = raw_text[:DEPTH_MAX_CHARS]
     try:
         prompt = (
             DEPTH_PROMPT.replace(
@@ -297,13 +332,27 @@ async def quantitative_mining_node(state: CandidateState) -> dict:
         return {"quantitative_claims": QUANT_FALLBACK}
 
     try:
-        prompt = QUANT_PROMPT.replace("{resume_text}", raw_text[:6000])
-        response = await _invoke_prompt(prompt)
-        data = safe_parse_json(_response_text(response), QUANT_FALLBACK)
-        data = _compute_quantitative_summary_fields(data)
-        parsed = QuantitativeClaims.model_validate(data).model_dump()
-        print(f"[QUANT] Claims found: {len(parsed.get('claims', []))}")
-        return {"quantitative_claims": parsed}
+        prompt = QUANT_PROMPT.replace("{resume_text}", raw_text[:QUANT_MAX_CHARS])
+        last_error: Exception | None = None
+        for attempt in range(1, QUANT_LOCAL_MAX_RETRIES + 1):
+            try:
+                response = await _invoke_prompt(prompt)
+                data = safe_parse_json(_response_text(response), QUANT_FALLBACK)
+                data = _compute_quantitative_summary_fields(data)
+                parsed = QuantitativeClaims.model_validate(data).model_dump()
+                print(f"[QUANT] Claims found: {len(parsed.get('claims', []))}")
+                return {"quantitative_claims": parsed}
+            except Exception as e:
+                last_error = e
+                if not _is_rate_limited_error(e) or attempt >= QUANT_LOCAL_MAX_RETRIES:
+                    raise
+                retry_after = _extract_retry_after_seconds(e) or 2.0
+                wait_for = max(2.0, retry_after) + (attempt - 1) * 1.5
+                print(f"[QUANT] Rate limited (attempt {attempt}/{QUANT_LOCAL_MAX_RETRIES}); retrying in {wait_for:.2f}s")
+                await asyncio.sleep(wait_for)
+        if last_error:
+            raise last_error
+        raise RuntimeError("Quantitative mining failed without explicit error")
     except Exception as e:
         print(f"[QUANT] Failed: {e}")
         return {"quantitative_claims": QUANT_FALLBACK}
@@ -324,7 +373,7 @@ async def writing_quality_node(state: CandidateState) -> dict:
         return {"writing_quality": WRITING_FALLBACK}
 
     try:
-        prompt = WRITING_PROMPT.replace("{resume_text}", raw_text[:5000])
+        prompt = WRITING_PROMPT.replace("{resume_text}", raw_text[:WRITING_MAX_CHARS])
         response = await _invoke_prompt(prompt)
         data = safe_parse_json(_response_text(response), WRITING_FALLBACK)
         parsed = WritingQualityScore.model_validate(data).model_dump()
@@ -361,6 +410,62 @@ def _extract_jd_criteria_for_scoring(state: CandidateState) -> list[dict]:
     return []
 
 
+def build_criterion_evidence(raw_resume_text: str, parsed_claims: dict) -> str:
+    """
+    Builds a structured evidence string for criterion scoring.
+    Guarantees projects and work experience are always present
+    even if they appear after the truncation boundary in raw text.
+    """
+    base = (raw_resume_text or "")[:1000]
+    claims = parsed_claims if isinstance(parsed_claims, dict) else {}
+
+    exp_section = "\n\nWORK EXPERIENCE:\n"
+    for company in (claims.get("companies") or [])[:6]:
+        if not isinstance(company, dict):
+            continue
+        exp_section += (
+            f"- {company.get('title', 'Unknown')} at "
+            f"{company.get('name', 'Unknown')} "
+            f"({company.get('duration_years', '?')} years, "
+            f"{company.get('start_date', '?')} to "
+            f"{company.get('end_date', 'Present')})\n"
+        )
+
+    proj_section = "\n\nPROJECTS:\n"
+    for proj in (claims.get("projects") or [])[:8]:
+        if not isinstance(proj, dict):
+            continue
+        technologies = proj.get("technologies") or []
+        if not isinstance(technologies, list):
+            technologies = []
+        techs = ", ".join(str(item).strip() for item in technologies if str(item).strip())
+        proj_section += (
+            f"- {proj.get('name', 'Unknown project')}: "
+            f"{proj.get('description', '')} "
+            f"[Technologies: {techs}]\n"
+        )
+
+    skills_section = "\n\nSKILLS:\n"
+    skills = [
+        s.get("name")
+        for s in (claims.get("skills") or [])
+        if isinstance(s, dict) and s.get("name")
+    ]
+    skills_section += ", ".join(str(skill).strip() for skill in skills[:30] if str(skill).strip())
+
+    edu_section = "\n\nEDUCATION:\n"
+    for edu in (claims.get("education") or [])[:2]:
+        if not isinstance(edu, dict):
+            continue
+        edu_section += (
+            f"- {edu.get('degree', 'Unknown')} from "
+            f"{edu.get('institution', 'Unknown')} "
+            f"({edu.get('graduation_year', '?')})\n"
+        )
+
+    return base + exp_section + proj_section + skills_section + edu_section
+
+
 async def score_criterion_with_llm(
     criterion: str,
     resume_evidence: str,
@@ -369,12 +474,13 @@ async def score_criterion_with_llm(
     prompt = (
         CRITERION_SCORING_PROMPT
         .replace("{criterion}", criterion)
-        .replace("{resume_evidence}", resume_evidence[:2000])
-        .replace("{candidate_summary}", candidate_summary[:500])
+        .replace("{resume_evidence}", resume_evidence)
+        .replace("{candidate_summary}", candidate_summary[:CRITERION_SUMMARY_MAX_CHARS])
     )
 
     try:
-        response = await _invoke_prompt(prompt)
+        async with CRITERION_SCORING_SEMAPHORE:
+            response = await _invoke_prompt(prompt)
         data = safe_parse_json(_response_text(response), CRITERION_SCORE_FALLBACK)
     except Exception as e:
         print(f"[CRITERION_SCORE] Failed for '{criterion}': {e}")
@@ -403,6 +509,7 @@ async def score_criterion_with_llm(
 async def criterion_scoring_node(state: CandidateState) -> dict:
     parsed_claims = state.get("parsed_claims") or {}
     raw_resume_text = state.get("raw_resume_text") or state.get("resume_text") or ""
+    resume_evidence = build_criterion_evidence(raw_resume_text, parsed_claims)
     jd_criteria = _extract_jd_criteria_for_scoring(state)
 
     if not jd_criteria:
@@ -461,7 +568,7 @@ async def criterion_scoring_node(state: CandidateState) -> dict:
         tasks.append(
             score_criterion_with_llm(
                 criterion=criterion_name,
-                resume_evidence=raw_resume_text[:3000],
+                resume_evidence=resume_evidence,
                 candidate_summary=candidate_summary,
             )
         )

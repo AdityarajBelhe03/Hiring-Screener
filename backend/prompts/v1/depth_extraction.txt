@@ -49,3 +49,13 @@ Use single quotes if quoting technology names.
 Example: use  "evidence": "Used Angular for frontend"
 NOT:          "evidence": "Used "Angular" for frontend"
 Keep all evidence strings under 150 characters.
+
+CRITICAL: Return skill names EXACTLY as they appear in the
+SKILLS TO ANALYSE list above. Do not abbreviate, expand,
+or rephrase skill names. If the list says "ASP.NET Core MVC/Web API"
+return exactly "ASP.NET Core MVC/Web API" as the key - not "ASP.NET"
+or "ASP.NET Core".
+
+Also check the Projects and Work Experience sections for depth evidence,
+not just the Skills section. A skill used in a named project with
+measurable outcomes is "expert" or "practitioner", not "surface".

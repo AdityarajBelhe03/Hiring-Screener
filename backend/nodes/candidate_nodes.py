@@ -4,6 +4,7 @@ from chains.chain_3a_reasoning import run_chain_3a
 from chains.chain_3b_questions import generate_interview_questions
 from schemas.models import CandidateResult, GitHubExtractionStatus, ScoringPath
 import asyncio
+import os
 import re
 import math
 import time
@@ -72,6 +73,23 @@ def compact_text(value, max_chars: int = 280) -> str:
     if len(text) <= max_chars:
         return text
     return text[: max_chars - 3].rstrip() + "..."
+
+
+def extract_company_achievements(company_name: str, raw_resume_text: str) -> str:
+    """
+    Extract bullet-level local context around a company mention in raw resume text.
+    """
+    company = str(company_name or "").strip()
+    raw_text = str(raw_resume_text or "")
+    if not company or not raw_text:
+        return ""
+
+    idx = raw_text.lower().find(company.lower())
+    if idx == -1:
+        return ""
+
+    excerpt = raw_text[idx : idx + 500].strip()
+    return excerpt[:400]
 
 
 def get_match_threshold_for_criterion(criterion_text: str) -> float:
@@ -264,15 +282,67 @@ async def embed_resume(state: CandidateState):
     client = EmbeddingClient()
     
     chunks = []
+    project_tech_index: list[tuple[str, str]] = []
+
+    projects = claims.get("projects", [])
+    if isinstance(projects, list):
+        for project in projects:
+            if not isinstance(project, dict):
+                continue
+            project_name = str(project.get("name") or "").strip()
+            project_description = compact_text(project.get("description"), max_chars=180)
+            if project_name and project_description:
+                project_summary = f"{project_name}: {project_description}"
+            else:
+                project_summary = project_name or project_description
+            if not project_summary:
+                continue
+
+            technologies = project.get("technologies", [])
+            if not isinstance(technologies, list):
+                technologies = []
+            for tech in technologies:
+                tech_name = normalize_text(str(tech))
+                if not tech_name:
+                    continue
+                project_tech_index.append((tech_name, project_summary))
     # Create chunks from skills
     for skill in claims.get("skills", []):
         skill_name = (skill.get("name") or "").strip()
         if not skill_name:
             continue
+        skill_lower = normalize_text(skill_name)
+        related_projects: list[str] = []
+        for tech_name, project_summary in project_tech_index:
+            if not tech_name or not project_summary:
+                continue
+            if len(skill_lower) <= 2:
+                is_match = skill_lower == tech_name
+            else:
+                is_match = (
+                    skill_lower == tech_name
+                    or skill_lower in tech_name
+                    or tech_name in skill_lower
+                )
+            if not is_match:
+                continue
+            if project_summary not in related_projects:
+                related_projects.append(project_summary)
+            if len(related_projects) >= 2:
+                break
+
+        claimed_years = skill.get("claimed_years")
+        skill_context = str(skill.get("context") or "").strip() or "Not specified"
+        project_context = " | ".join(related_projects[:2]) if related_projects else "Not specified"
         chunks.append({
             "type": "skill",
             "claim": skill_name,
-            "text": f"Skill: {skill_name}. Experience: {skill.get('claimed_years', 'unknown')} years. Context: {skill.get('context', '')}"
+            "text": (
+                f"Skill: {skill_name}. "
+                f"Experience: {claimed_years if claimed_years is not None else 'unknown'} years. "
+                f"Context: {skill_context}. "
+                f"Projects: {project_context}"
+            ),
         })
         
     # Create chunks from experience
@@ -1198,12 +1268,13 @@ async def score_candidate(state: CandidateState):
         llm_explanation = None
         key_evidence = []
         llm_gap = None
+        llm_weight = None
+        pipeline_weight = None
         if isinstance(llm_criterion, dict):
             try:
                 llm_base = max(0.0, min(1.0, float(llm_criterion.get("score", 40)) / 100.0))
             except (TypeError, ValueError):
                 llm_base = 0.40
-            adjusted_score = (adjusted_score * 0.50) + (llm_base * 0.50)
             llm_explanation_raw = llm_criterion.get("one_line_reason")
             if llm_explanation_raw is not None:
                 llm_explanation = str(llm_explanation_raw).strip() or None
@@ -1215,6 +1286,20 @@ async def score_candidate(state: CandidateState):
             gap_raw = llm_criterion.get("gap")
             if gap_raw not in (None, "", "null"):
                 llm_gap = str(gap_raw).strip() or None
+
+            has_evidence = len(key_evidence) > 0
+            has_no_gap = llm_gap is None or llm_gap.lower() in {"none", "n/a", "na"}
+            if has_evidence and has_no_gap:
+                llm_weight = 0.75
+                pipeline_weight = 0.25
+            elif has_evidence:
+                llm_weight = 0.60
+                pipeline_weight = 0.40
+            else:
+                llm_weight = 0.35
+                pipeline_weight = 0.65
+
+            adjusted_score = (adjusted_score * pipeline_weight) + (llm_base * llm_weight)
 
         adjusted_score = max(0.0, min(1.0, adjusted_score))
         technical_weighted_values.append((adjusted_score, weight))
@@ -1240,6 +1325,11 @@ async def score_candidate(state: CandidateState):
                     f" | depth_mult={depth_multiplier:.2f}"
                     f" | consistency_pen={consistency_penalty:.2f}"
                     f" | quant_boost={quantitative_boost:.2f}"
+                    + (
+                        f" | llm_blend=pipeline:{pipeline_weight:.2f},llm:{llm_weight:.2f}"
+                        if pipeline_weight is not None and llm_weight is not None
+                        else ""
+                    )
                     + (f" | llm_reason={llm_explanation}" if llm_explanation else "")
                 ),
             }
@@ -1425,6 +1515,7 @@ async def run_chain_3a_node(state: CandidateState):
     safe_claims.setdefault("companies", [])
     safe_claims.setdefault("projects", [])
     safe_claims.setdefault("education", [])
+    raw_text = state.get("raw_resume_text") or state.get("resume_text") or ""
 
     slim_skills = []
     for skill in safe_claims.get("skills", [])[:15]:
@@ -1442,13 +1533,15 @@ async def run_chain_3a_node(state: CandidateState):
     for company in safe_claims.get("companies", [])[:8]:
         if not isinstance(company, dict):
             continue
+        company_name = company.get("name", "")
         slim_companies.append(
             {
-                "name": company.get("name"),
+                "name": company_name,
                 "title": company.get("title"),
                 "duration_years": company.get("duration_years"),
                 "start_date": company.get("start_date"),
                 "end_date": company.get("end_date"),
+                "achievements": extract_company_achievements(company_name, raw_text),
             }
         )
 
@@ -1556,10 +1649,25 @@ async def run_chain_3a_node(state: CandidateState):
         "candidate_profile": candidate_profile,
     }
 
+    print(
+        f"[CHAIN3A] Projects: {len(slim_projects)}, "
+        f"Companies: {len(slim_companies)}, "
+        f"First company achievements: "
+        f"{slim_companies[0].get('achievements', '')[:100] if slim_companies else 'none'}"
+    )
+
     try:
         chain_out = await run_chain_3a(chain_input)
         chain3a_output = chain_out.model_dump()
     except Exception as e:
+        require_chain3a_success = os.environ.get("CHAIN_3A_REQUIRE_SUCCESS", "1").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        if require_chain3a_success:
+            raise RuntimeError(f"Chain 3A failed: {e}") from e
+
         fallback_meta_scores = []
         for criterion in meta_criteria:
             fallback_meta_scores.append(
@@ -1745,12 +1853,13 @@ async def merge_final_score(state: CandidateState):
     else:
         # Weights — Text-only path: Tech 40% | Meta 35% | HR 25%
         aggregate = (
-            technical_component * 0.40
-            + meta_component * 0.35
-            + hr_component * 0.25
+            technical_component * TECHNICAL_WEIGHT
+            + meta_component * META_WEIGHT
+            + hr_component * HR_WEIGHT
         ) * writing_modifier
         scoring_note = (
-            "Score: Technical 40% + Meta 35% + HR 25% "
+            f"Score: Technical {int(TECHNICAL_WEIGHT * 100)}% + "
+            f"Meta {int(META_WEIGHT * 100)}% + HR {int(HR_WEIGHT * 100)}% "
             "(no GitHub profile — experience, education, and soft skills weighted higher)"
         )
 

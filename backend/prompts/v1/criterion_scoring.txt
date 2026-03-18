@@ -10,25 +10,45 @@ CANDIDATE BACKGROUND:
 
 Score this candidate on THIS SPECIFIC REQUIREMENT only, from 0 to 100.
 
-Scoring guide:
-  90-100: Exceptional evidence - clearly exceeds requirement
-  70-89:  Strong evidence - clearly meets requirement
-  50-69:  Moderate evidence - partially meets requirement
-  30-49:  Weak evidence - tangential or brief mention only
-  10-29:  Very weak - barely relevant
-  0-9:    No evidence - not mentioned at all
+EVIDENCE HIERARCHY - use this to determine your score:
+1. Named project + measurable outcome (e.g. "reduced latency by 40%") = 65-85/100
+2. Named project without metrics = 55-70/100
+3. Technology used at Tier-1 company (Accenture, TCS, Infosys, Google,
+   Microsoft, Amazon, etc.) = 55-65/100
+4. Listed in skills + relevant company context = 45-58/100
+5. Listed in skills only, no project/company context = 35-50/100
+6. Briefly mentioned with no supporting context = 25-40/100
+7. Not mentioned at all = 0-20/100
+
+CALIBRATION RULES - apply before finalizing score:
+- If candidate used this technology in a named project: minimum 55/100
+- If candidate has >3 years experience at relevant companies: minimum 50/100
+- If candidate has concrete metrics (percentages, numbers, uptime):
+  add 8-12 points to your base score
+- If test coverage >80% is mentioned for TDD criteria: minimum 65/100
+- Score below 35 ONLY if technology is genuinely absent
+- Score below 15 ONLY if requirement is completely missing
+- DO NOT penalize for missing GitHub - this is resume-only assessment
+- Projects section is strong evidence - check it explicitly before scoring
+- Skills listed in resume ARE evidence even without project details
+
+CHECK THESE SECTIONS IN ORDER:
+1. Projects section - what technologies were used?
+2. Work experience - what did they build at each company?
+3. Skills section - what is explicitly listed?
+4. Certifications - any relevant certifications?
 
 Return ONLY this JSON, no other text:
 {
   "score": 0,
-  "one_line_reason": "specific evidence-based reason in plain English",
+  "one_line_reason": "specific evidence-based reason in plain English, max 120 chars",
   "key_evidence": ["specific phrase or fact from resume that informed this score"],
-  "gap": "what is missing from resume for a higher score, or null if none"
+  "gap": "what is missing for a higher score, or null if strong evidence found"
 }
 
 Rules:
 - Base score ONLY on resume evidence provided
-- Never invent evidence not present in the resume
-- Keep one_line_reason under 120 characters
-- Be specific - name actual technologies, numbers, projects
-- If requirement mentions specific tools (e.g. Cursor, Antigravity), check explicitly if they appear
+- Never invent evidence not in the resume
+- Keep one_line_reason under 120 characters and specific
+- Name actual technologies, numbers, projects in your reason
+- gap should be null when score >= 65
