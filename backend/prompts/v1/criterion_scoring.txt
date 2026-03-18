@@ -50,6 +50,9 @@ EVIDENCE HIERARCHY - use this to determine your base score:
 CALIBRATION RULES - apply before finalizing score:
 - If candidate used this technology in a named project: minimum 55/100
 - If candidate has >3 years experience at relevant companies: minimum 50/100
+- Do not over-credit adjacent technologies as direct evidence.
+- Example: React Native is not the same as React for web, and ASP.NET is not the same as Node.js.
+- Example: Docker exposure alone is not evidence of deep CI/CD ownership.
 - Score below 35 ONLY if technology is genuinely absent
 - Score below 15 ONLY if requirement is completely missing
 - DO NOT penalize for missing GitHub - this is resume-only assessment

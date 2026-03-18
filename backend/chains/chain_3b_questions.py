@@ -198,6 +198,22 @@ def _ensure_minimum_question_coverage(screening_context: dict, buckets: dict) ->
     validation_states = screening_context.get("validation_states", [])
     technical_scores = screening_context.get("technical_scores", [])
     meta_scores = screening_context.get("meta_scores", [])
+    parsed_claims = screening_context.get("parsed_claims", {})
+    projects = parsed_claims.get("projects", []) if isinstance(parsed_claims, dict) else []
+
+    top_project = None
+    for project in projects if isinstance(projects, list) else []:
+        if not isinstance(project, dict):
+            continue
+        name = str(project.get("name") or "").strip()
+        if not name:
+            continue
+        top_project = {
+            "name": name,
+            "description": str(project.get("description") or "").strip(),
+            "technologies": project.get("technologies") if isinstance(project.get("technologies"), list) else [],
+        }
+        break
 
     if not out["verification_questions"]:
         claim = None
@@ -210,10 +226,13 @@ def _ensure_minimum_question_coverage(screening_context: dict, buckets: dict) ->
                 state_name = item.get("state")
                 break
         if claim:
+            project_suffix = ""
+            if isinstance(top_project, dict) and top_project.get("name"):
+                project_suffix = f", especially in {top_project['name']}"
             out["verification_questions"].append(
                 _normalize_question_item(
                     {
-                        "question": f"Can you walk me through a concrete project example where you used {claim} in production?",
+                        "question": f"Can you walk me through a concrete production example where you used {claim}{project_suffix}?",
                         "question_type": "verification",
                         "target_claim": claim,
                         "rationale": f"Claim marked as {state_name}; interviewer should verify depth and ownership.",
@@ -239,10 +258,13 @@ def _ensure_minimum_question_coverage(screening_context: dict, buckets: dict) ->
                 best = item
         if best and best.get("criterion"):
             criterion = best["criterion"]
+            project_target = ""
+            if isinstance(top_project, dict) and top_project.get("name"):
+                project_target = f" in {top_project['name']}"
             out["depth_questions"].append(
                 _normalize_question_item(
                     {
-                        "question": f"What was the most complex architectural tradeoff you handled related to {criterion}, and why did you choose that design?",
+                        "question": f"What was the hardest architectural tradeoff you handled related to {criterion}{project_target}, and why did you choose that design?",
                         "question_type": "depth",
                         "target_claim": criterion,
                         "rationale": "Top-scoring technical area should be pressure-tested for true ceiling.",
@@ -271,11 +293,14 @@ def _ensure_minimum_question_coverage(screening_context: dict, buckets: dict) ->
         if not target and isinstance(meta_scores, list) and meta_scores:
             target = (meta_scores[0] or {}).get("criterion")
         target = target or "role-critical criteria"
+        project_reference = ""
+        if isinstance(top_project, dict) and top_project.get("name"):
+            project_reference = f" based on your experience in {top_project['name']}"
 
         out["gap_questions"].append(
             _normalize_question_item(
                 {
-                    "question": f"What steps would you take in your first 60 days to close gaps around {target} for this role?",
+                    "question": f"What steps would you take in your first 60 days to close gaps around {target} for this role{project_reference}?",
                     "question_type": "gap",
                     "target_claim": target,
                     "rationale": "Assesses coachability and ramp-up strategy for weaker dimensions.",

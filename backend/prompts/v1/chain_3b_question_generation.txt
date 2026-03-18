@@ -29,6 +29,10 @@ Rules:
 - Never use absent GitHub activity as a negative.
 - Prioritize the candidate's most architecturally complex and production-relevant projects
   over simpler or less relevant projects when choosing question targets.
+- Avoid generic prompts like "tell me about yourself" or "walk me through your resume".
+- Prefer questions anchored to named projects, specific criteria, concrete metrics, or explicit contradictions.
+- If a project name is available, mention it in the question.
+- If a measurable outcome is available, use it to pressure-test ownership and depth.
 - Do not call tools. Output only raw JSON (no markdown fences).
 - Keep each question concise and directly actionable for an interviewer.
 - Return strict JSON matching the schema.

@@ -217,6 +217,7 @@ class Chain3AInput(BaseModel):
     jd_criteria: list[JDCriterion]
     meta_criteria: list[str]
     candidate_name: str
+    scoring_path: str | None = None
     parsed_claims: ResumeClaims
     github_signals: dict[str, Any]
     technical_scores: list[CriterionScore]

@@ -23,6 +23,7 @@ def get_chain_3a_prompt() -> ChatPromptTemplate:
             (
                 "human",
                 "CANDIDATE PROFILE:\n{candidate_profile_json}\n\n"
+                "SCORING PATH:\n{scoring_path}\n\n"
                 "META CRITERIA TO SCORE:\n{meta_criteria_list}\n\n"
                 "POOL CONTEXT:\n{pool_summary}",
             ),
@@ -270,10 +271,12 @@ async def run_chain_3a(payload: Chain3AInput | dict) -> Chain3AOutput:
     candidate_profile_json = json.dumps(candidate_profile, default=str, separators=(",", ":"))
     meta_criteria_list = json.dumps(data.get("meta_criteria", []), default=str, separators=(",", ":"))
     pool_summary = json.dumps(slim_pool, default=str, separators=(",", ":"))
+    scoring_path = str(data.get("scoring_path") or candidate_profile.get("scoring_path") or "").strip()
 
     response = await ainvoke_with_limit(chain_3a_assessor, 
         {
             "candidate_profile_json": candidate_profile_json,
+            "scoring_path": scoring_path,
             "meta_criteria_list": meta_criteria_list,
             "pool_summary": pool_summary,
         }

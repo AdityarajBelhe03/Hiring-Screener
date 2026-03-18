@@ -13,16 +13,11 @@ Classification rules:
 - meta: requires evaluating project complexity, seniority, career trajectory,
   leadership, communication, or experience depth and is not directly verifiable via GitHub
 
-For each extracted criterion, classify it as:
-- "technical": can be verified by examining code repos,
-  package dependencies, programming language usage
-- "meta": requires evaluating project complexity, seniority,
-  career trajectory, and experience depth — not directly
-  verifiable via GitHub
-
 Guidelines:
 - Extract 5 to 12 high-signal criteria.
 - Prefer concrete, role-relevant criteria over vague buzzwords.
 - Weights should reflect hiring importance and should approximately sum to 1.0.
 - Use role_type: "technical" or "non_technical".
 - Use seniority: "junior", "mid", or "senior".
+- Avoid duplicative criteria that mean the same thing with slightly different wording.
+- Prefer explicit technologies, responsibilities, and behaviors over generic traits.

@@ -1629,6 +1629,7 @@ async def run_chain_3a_node(state: CandidateState):
         "job_title": job_title or "Unknown Role",
         "name": candidate_name or safe_claims["name"],
         "email": safe_claims.get("email"),
+        "scoring_path": scores.get("scoring_path", state.get("scoring_path", ScoringPath.TEXT_ONLY.value)),
         "companies": slim_companies,
         "projects": slim_projects,
         "education": slim_education,
@@ -1645,6 +1646,7 @@ async def run_chain_3a_node(state: CandidateState):
         "jd_criteria": jd_criteria,
         "meta_criteria": meta_criteria,
         "candidate_name": candidate_name or safe_claims["name"],
+        "scoring_path": scores.get("scoring_path", state.get("scoring_path", ScoringPath.TEXT_ONLY.value)),
         "all_candidates_summary": slim_pool_summary,
         "candidate_profile": candidate_profile,
     }
