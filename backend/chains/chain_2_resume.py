@@ -23,6 +23,32 @@ chain_2_raw_parser = get_chain_2_prompt() | CHAIN_2_LLM
 CHAIN_2_USE_STRUCTURED = os.environ.get("CHAIN_2_USE_STRUCTURED", "0").strip().lower() in {"1", "true", "yes"}
 
 
+def _is_rate_limited_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    markers = (
+        "rate limit",
+        "rate_limit_exceeded",
+        "too many requests",
+        "429",
+        "tpm",
+        "tpd",
+        "tokens per minute",
+        "tokens per day",
+    )
+    return any(marker in text for marker in markers)
+
+
+def _is_tpd_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    markers = (
+        "tokens per day",
+        "tpd",
+        "daily quota",
+        "per day",
+    )
+    return any(marker in text for marker in markers)
+
+
 def _response_text(response) -> str:
     if isinstance(response, str):
         return response
@@ -348,6 +374,7 @@ async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
     """
     Executes Chain 2: extracts all claims from a Markdown resume into structured ResumeClaims.
     """
+    structured_err: Exception | None = None
     if CHAIN_2_USE_STRUCTURED:
         try:
             result = await ainvoke_with_limit(chain_2_structured_parser, {"resume_text": resume_text})
@@ -357,8 +384,30 @@ async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
                 return ResumeClaims.model_validate(_normalize_resume_claims_payload(result))
         except Exception as structured_err:
             print(f"[CHAIN2] Structured output parse failed, falling back to raw JSON parse: {structured_err}")
+            if _is_tpd_error(structured_err) or _is_rate_limited_error(structured_err):
+                heuristic = _heuristic_resume_claims_fallback(resume_text)
+                normalized = _normalize_resume_claims_payload(heuristic)
+                print(
+                    "[CHAIN2] Using heuristic fallback due to LLM quota/rate limit "
+                    f"(skills={len(normalized.get('skills', []))}, companies={len(normalized.get('companies', []))}, "
+                    f"projects={len(normalized.get('projects', []))}, education={len(normalized.get('education', []))})"
+                )
+                return ResumeClaims.model_validate(normalized)
 
-    raw_response = await ainvoke_with_limit(chain_2_raw_parser, {"resume_text": resume_text})
+    try:
+        raw_response = await ainvoke_with_limit(chain_2_raw_parser, {"resume_text": resume_text})
+    except Exception as raw_err:
+        if _is_tpd_error(raw_err) or _is_rate_limited_error(raw_err):
+            heuristic = _heuristic_resume_claims_fallback(resume_text)
+            normalized = _normalize_resume_claims_payload(heuristic)
+            print(
+                "[CHAIN2] Using heuristic fallback due to raw parse LLM quota/rate limit "
+                f"(skills={len(normalized.get('skills', []))}, companies={len(normalized.get('companies', []))}, "
+                f"projects={len(normalized.get('projects', []))}, education={len(normalized.get('education', []))})"
+            )
+            return ResumeClaims.model_validate(normalized)
+        raise
+
     raw_text = _response_text(raw_response)
     parsed = _safe_parse_json(raw_text)
     normalized = _normalize_resume_claims_payload(parsed)

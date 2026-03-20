@@ -1662,7 +1662,8 @@ async def run_chain_3a_node(state: CandidateState):
         chain_out = await run_chain_3a(chain_input)
         chain3a_output = chain_out.model_dump()
     except Exception as e:
-        require_chain3a_success = os.environ.get("CHAIN_3A_REQUIRE_SUCCESS", "1").strip().lower() in {
+        print(f"[CHAIN3A] Using fallback due to: {type(e).__name__}: {e}")
+        require_chain3a_success = os.environ.get("CHAIN_3A_REQUIRE_SUCCESS", "0").strip().lower() in {
             "1",
             "true",
             "yes",
@@ -1675,8 +1676,8 @@ async def run_chain_3a_node(state: CandidateState):
             fallback_meta_scores.append(
                 {
                     "criterion": criterion,
-                    "score": 0.3,
-                    "reasoning": "Insufficient evidence in available profile artifacts; assigned conservative baseline.",
+                    "score": 0.4,
+                    "reasoning": "Assessment unavailable; conservative baseline applied.",
                 }
             )
         chain3a_output = {
@@ -1684,7 +1685,7 @@ async def run_chain_3a_node(state: CandidateState):
             "hr_assessment": infer_hr_assessment_from_claims(safe_claims, job_title),
             "standout_signals": [],
             "concerns": [f"Chain 3A unavailable in this run: {e}"],
-            "pool_context": "Pool context unavailable due to Chain 3A fallback.",
+            "pool_context": "Pool context unavailable.",
             "recommendation": "Probe Before Deciding",
         }
 

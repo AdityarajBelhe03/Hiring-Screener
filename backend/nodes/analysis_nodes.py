@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from config.models import CHAIN_2_LLM
+from config.models import CHAIN_2_LLM, ainvoke_with_limit
 from services.supabase_client import supabase
 from schemas.models import (
     ConsistencyReport,
@@ -151,7 +151,7 @@ def _response_text(response) -> str:
 
 async def _invoke_prompt(prompt: str):
     async with ANALYSIS_SEMAPHORE:
-        return await CHAIN_2_LLM.ainvoke(prompt)
+        return await ainvoke_with_limit(CHAIN_2_LLM, prompt)
 
 
 def _is_rate_limited_error(exc: Exception) -> bool:

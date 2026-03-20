@@ -170,5 +170,5 @@ CREATE INDEX resume_embeddings_embedding_idx ON resume_embeddings USING ivfflat 
 -- 4. REALTIME
 -- =========================================================================
 
--- Enable realtime broadcasts for the jobs table to power the frontend progress bar
-alter publication supabase_realtime add table jobs;
+-- Enable realtime broadcasts for the jobs and candidates tables to power the frontend progress bar and realtime candidate list
+alter publication supabase_realtime add table jobs, candidates;

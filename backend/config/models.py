@@ -1,5 +1,5 @@
-import os
 import asyncio
+import os
 import random
 import re
 from langchain_openai import ChatOpenAI
@@ -49,6 +49,20 @@ def _is_rate_limit_error(exc: Exception) -> bool:
         "too many requests",
         "429",
         "tpm",
+        "tpd",
+        "tokens per minute",
+        "tokens per day",
+    )
+    return any(marker in text for marker in markers)
+
+
+def _is_tpd_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    markers = (
+        "tokens per day",
+        "tpd",
+        "daily quota",
+        "per day",
     )
     return any(marker in text for marker in markers)
 
@@ -70,7 +84,7 @@ def _extract_retry_after_seconds(exc: Exception) -> float | None:
     return None
 
 
-async def ainvoke_with_limit(chain, payload: dict):
+async def ainvoke_with_limit(chain, payload):
     """
     Invoke an LLM chain with:
       1. Global concurrency cap (LLM_CHAIN_SEMAPHORE)
@@ -100,6 +114,10 @@ async def ainvoke_with_limit(chain, payload: dict):
 
             except Exception as exc:
                 last_error = exc
+                if _is_tpd_error(exc):
+                    print("[LLM] Daily token quota exhausted; not retrying.")
+                    raise
+
                 if not _is_rate_limit_error(exc) or attempt >= LLM_RATE_LIMIT_MAX_RETRIES:
                     raise
 

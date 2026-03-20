@@ -166,6 +166,7 @@ export interface CandidateResult {
   candidate_id: string
   candidate_name: string
   name: string
+  email?: string
   title: string
   company: string
   years: number

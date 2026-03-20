@@ -134,7 +134,9 @@ export default function PipelinePage() {
   }, [jobId])
 
   const visibleCandidates = useMemo(
-    () => allCandidates.filter((candidate) => candidate.status !== 'skipped'),
+    () => allCandidates.filter(
+      (candidate) => candidate.status !== 'skipped' && candidate.aggregate_score !== null && candidate.aggregate_score !== undefined
+    ),
     [allCandidates]
   )
 
@@ -180,6 +182,23 @@ export default function PipelinePage() {
   const isRunning = activelyProcessingCandidates.length > 0
   const processingProgress = job?.progress ?? (isRunning ? 35 : 100)
   const canScreenMore = hasCandidates && pendingCandidateCount > 0 && !isRunning
+
+  // Polling fallback: if Supabase realtime misses an event (due to replica identity), we guarantee UI updates.
+  useEffect(() => {
+    if (!isRunning) return
+    const interval = setInterval(() => {
+      void loadPageData()
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [isRunning, loadPageData])
+
+  const prevIsRunning = useRef(isRunning)
+  useEffect(() => {
+    if (prevIsRunning.current && !isRunning && !loading) {
+      addToast('success', 'Processing completed for this job!')
+    }
+    prevIsRunning.current = isRunning
+  }, [isRunning, loading, addToast])
 
   if (loading) {
     return (
@@ -380,6 +399,7 @@ export default function PipelinePage() {
       await api.uploadResume(jobId, item.file, sharedGithubUrl.trim() || undefined)
       setUploadQueue((prev) => prev.filter((queued) => queued.id !== item.id))
       addToast('success', `${item.file.name} queued for screening`)
+      void loadPageData()
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Upload failed'
       setUploadQueue((prev) =>
@@ -423,6 +443,7 @@ export default function PipelinePage() {
 
     if (successCount > 0) {
       addToast('success', `${successCount} resume${successCount === 1 ? '' : 's'} queued for screening`)
+      void loadPageData()
     }
 
     if (failedCount > 0) {
@@ -569,7 +590,7 @@ export default function PipelinePage() {
                 <div className="flex items-center gap-4">
                   <div className="size-3 bg-primary rounded-full animate-pulse" />
                   <span className="text-sm font-medium text-foreground">
-                    Screening in progress — {processedCandidateCount} of {totalCandidateCount} candidates processed
+                    Screening in progress — {pendingCandidateCount} candidate{pendingCandidateCount === 1 ? '' : 's'} currently processing
                   </span>
                 </div>
                 {activeParseProcessingCount > 0 && (
@@ -684,11 +705,31 @@ export default function PipelinePage() {
 
             {/* Candidate List */}
             <div className="flex-1 space-y-4">
-              {/* Processing skeleton cards */}
+              {/* Processing cards */}
               {isRunning && (
                 <div className="space-y-3 mb-4">
-                  <div className="text-sm font-medium text-muted-foreground">Processing...</div>
-                  {[1, 2].map((i) => (
+                  <div className="text-sm font-medium text-muted-foreground">Currently Processing</div>
+                  {activelyProcessingCandidates.length > 0 ? activelyProcessingCandidates.map((c) => (
+                    <Card key={c.id} className="bg-card border-border py-4 animate-pulse">
+                      <CardContent className="px-4 py-0">
+                        <div className="flex items-start gap-4">
+                          <div className="size-10 rounded-full bg-secondary flex justify-center items-center text-muted-foreground font-semibold">
+                            {c.name ? c.name.charAt(0).toUpperCase() : '?'}
+                          </div>
+                          <div className="flex-1 space-y-2 py-1">
+                            <div className="h-4 font-medium text-foreground text-sm flex items-center">{c.name || 'Parsing resume...'}</div>
+                            <div className="h-3 text-muted-foreground text-xs">{c.email || 'Extracting details...'}</div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Loader2 className="size-4 text-muted-foreground animate-spin" />
+                            <span className="text-xs text-muted-foreground">
+                              {c.parse_status === 'processing' ? 'Parsing...' : 'Enriching...'}
+                            </span>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )) : [1].map((i) => (
                     <Card key={i} className="bg-card border-border py-4 animate-pulse">
                       <CardContent className="px-4 py-0">
                         <div className="flex items-start gap-4">
@@ -696,15 +737,10 @@ export default function PipelinePage() {
                           <div className="flex-1 space-y-3">
                             <div className="h-4 bg-secondary rounded w-32" />
                             <div className="h-3 bg-secondary rounded w-48" />
-                            <div className="flex gap-2">
-                              {[1, 2, 3, 4].map((j) => (
-                                <div key={j} className="h-6 bg-secondary rounded-full w-16" />
-                              ))}
-                            </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <Loader2 className="size-4 text-muted-foreground animate-spin" />
-                            <span className="text-xs text-muted-foreground">Processing...</span>
+                            <span className="text-xs text-muted-foreground">Starting...</span>
                           </div>
                         </div>
                       </CardContent>
