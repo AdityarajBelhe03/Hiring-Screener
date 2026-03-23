@@ -534,10 +534,10 @@ export default function PipelinePage() {
                 </Button>
                 <Button
                   className="bg-primary hover:bg-primary/90"
-                  onClick={!hasCandidates ? () => setIsUploadModalOpen(true) : handleScreenMore}
-                  disabled={hasCandidates ? !canScreenMore : false}
+                  onClick={handleScreenMore}
+                  disabled={!canScreenMore}
                 >
-                  {!hasCandidates ? 'Upload Resumes' : pendingCandidateCount === 0 ? 'All Screened' : isRunning ? 'Screening...' : 'Screen More'}
+                  {isRunning ? 'Screening...' : pendingCandidateCount === 0 && hasCandidates ? 'All Screened' : 'Screen Candidates'}
                 </Button>
               </div>
             </div>
