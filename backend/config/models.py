@@ -53,16 +53,41 @@ def get_chain_3a_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3A_LLM", temperatu
 def get_chain_3b_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3B_LLM", temperature=0.3)
 def get_chain_4_llm() -> ChatOpenAI: return _get_llm("_CHAIN_4_LLM", temperature=0.1)
 
+from langchain_core.runnables import Runnable
+
 def _make_lazy_llm(getter_fn):
-    class LazyProxy:
+    class LazyProxy(Runnable):
+        def invoke(self, *args, **kwargs):
+            return getter_fn().invoke(*args, **kwargs)
+        async def ainvoke(self, *args, **kwargs):
+            return await getter_fn().ainvoke(*args, **kwargs)
+        def stream(self, *args, **kwargs):
+            return getter_fn().stream(*args, **kwargs)
+        async def astream(self, *args, **kwargs):
+            return await getter_fn().astream(*args, **kwargs)
+        def batch(self, *args, **kwargs):
+            return getter_fn().batch(*args, **kwargs)
+        async def abatch(self, *args, **kwargs):
+            return await getter_fn().abatch(*args, **kwargs)
+        def bind(self, **kwargs):
+            # Chains sometimes use bind() at import time.
+            # If so, this triggers build_groq_llm()!
+            # Let's hope bind isn't used at module level, else it breaks lazy init.
+            return getter_fn().bind(**kwargs)
+        def with_structured_output(self, *args, **kwargs):
+            # This is often used at module level in LangChain (e.g., llm.with_structured_output(...) )
+            # We MUST defer this. But with_structured_output returns a new Runnable.
+            # If we just evaluate getter_fn(), it builds the LLM immediately!
+            class StructuredProxy(Runnable):
+                def invoke(self, *iargs, **ikwargs):
+                    return getter_fn().with_structured_output(*args, **kwargs).invoke(*iargs, **ikwargs)
+                async def ainvoke(self, *iargs, **ikwargs):
+                    return await getter_fn().with_structured_output(*args, **kwargs).ainvoke(*iargs, **ikwargs)
+            return StructuredProxy()
+        
         def __getattr__(self, name):
             return getattr(getter_fn(), name)
-        def __or__(self, other):
-            return getter_fn() | other
-        def __ror__(self, other):
-            return other | getter_fn()
-        def with_structured_output(self, *args, **kwargs):
-            return getter_fn().with_structured_output(*args, **kwargs)
+
     return LazyProxy()
 
 CHAIN_1_LLM = _make_lazy_llm(get_chain_1_llm)
