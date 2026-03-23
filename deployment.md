@@ -127,16 +127,16 @@ Run these in Cloud Shell. Replace `YOUR_PROJECT_ID` throughout:
 
 ```bash
 # Set variables
-export PROJECT_ID=YOUR_PROJECT_ID
+export PROJECT_ID=hiring-screener-490812
 export PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
 export POOL_NAME=github-actions-pool
 export PROVIDER_NAME=github-provider
 export SA_EMAIL=github-actions-deployer@$PROJECT_ID.iam.gserviceaccount.com
-export GITHUB_REPO=YOUR_GITHUB_USERNAME/hiring-screener
+export GITHUB_REPO=adityaraj-wednesday/hiring-screener
 
 # Create Workload Identity Pool
 gcloud iam workload-identity-pools create $POOL_NAME \
-  --project=$PROJECT_ID \
+  --project=$hiring-screener-490812 \
   --location=global \
   --display-name="GitHub Actions Pool"
 
