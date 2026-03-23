@@ -9,29 +9,67 @@ from services.token_budget import groq_token_budget
 
 load_dotenv()
 
-GROQ_MODEL_NAME = os.environ.get("GROQ_MODEL_NAME", "openai/gpt-oss-120b")
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
-GROQ_BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
-
-
-def build_groq_llm(temperature: float) -> ChatOpenAI:
+def _build_groq_llm(temperature: float) -> ChatOpenAI:
+    """
+    Build Groq LLM client. Called lazily on first use, not at import time.
+    This ensures GROQ_API_KEY is available from Cloud Run secrets.
+    """
+    api_key = os.environ.get("GROQ_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "GROQ_API_KEY environment variable is not set. "
+            "Check Cloud Run secrets configuration — "
+            "ensure GROQ_API_KEY is referenced as a secret env var."
+        )
+    
+    base_url = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+    model = os.environ.get("GROQ_MODEL_NAME", "openai/gpt-oss-120b")
+    
     return ChatOpenAI(
-        model=GROQ_MODEL_NAME,
-        api_key=GROQ_API_KEY,
-        base_url=GROQ_BASE_URL,
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
         temperature=temperature,
-        # Keep provider retries low; we do explicit rate-limit backoff below.
         max_retries=1,
         request_timeout=60,
     )
 
+_CHAIN_1_LLM = None
+_CHAIN_2_LLM = None
+_CHAIN_3A_LLM = None
+_CHAIN_3B_LLM = None
+_CHAIN_4_LLM = None
 
-# All chains use Groq GPT-OSS 120B (OpenAI-compatible API surface).
-CHAIN_1_LLM = build_groq_llm(temperature=0.1)
-CHAIN_2_LLM = build_groq_llm(temperature=0.1)
-CHAIN_3A_LLM = build_groq_llm(temperature=0.3)
-CHAIN_3B_LLM = build_groq_llm(temperature=0.3)
-CHAIN_4_LLM = build_groq_llm(temperature=0.1)
+def _get_llm(cache_attr: str, temperature: float) -> ChatOpenAI:
+    global _CHAIN_1_LLM, _CHAIN_2_LLM, _CHAIN_3A_LLM, _CHAIN_3B_LLM, _CHAIN_4_LLM
+    current = globals()[cache_attr]
+    if current is None:
+        globals()[cache_attr] = _build_groq_llm(temperature)
+    return globals()[cache_attr]
+
+def get_chain_1_llm() -> ChatOpenAI: return _get_llm("_CHAIN_1_LLM", temperature=0.1)
+def get_chain_2_llm() -> ChatOpenAI: return _get_llm("_CHAIN_2_LLM", temperature=0.1)
+def get_chain_3a_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3A_LLM", temperature=0.3)
+def get_chain_3b_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3B_LLM", temperature=0.3)
+def get_chain_4_llm() -> ChatOpenAI: return _get_llm("_CHAIN_4_LLM", temperature=0.1)
+
+def _make_lazy_llm(getter_fn):
+    class LazyProxy:
+        def __getattr__(self, name):
+            return getattr(getter_fn(), name)
+        def __or__(self, other):
+            return getter_fn() | other
+        def __ror__(self, other):
+            return other | getter_fn()
+        def with_structured_output(self, *args, **kwargs):
+            return getter_fn().with_structured_output(*args, **kwargs)
+    return LazyProxy()
+
+CHAIN_1_LLM = _make_lazy_llm(get_chain_1_llm)
+CHAIN_2_LLM = _make_lazy_llm(get_chain_2_llm)
+CHAIN_3A_LLM = _make_lazy_llm(get_chain_3a_llm)
+CHAIN_3B_LLM = _make_lazy_llm(get_chain_3b_llm)
+CHAIN_4_LLM = _make_lazy_llm(get_chain_4_llm)
 
 # Global chain-call concurrency cap to prevent provider-side throttling
 # during large candidate fan-out. Tune via env in production.
@@ -115,7 +153,7 @@ async def ainvoke_with_limit(chain, payload):
             except Exception as exc:
                 last_error = exc
                 if _is_tpd_error(exc):
-                    print("[LLM] Daily token quota exhausted; not retrying.")
+                    print(f"[LLM] Daily quota (TPD) exhausted — not retrying")
                     raise
 
                 if not _is_rate_limit_error(exc) or attempt >= LLM_RATE_LIMIT_MAX_RETRIES:
