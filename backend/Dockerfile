@@ -22,8 +22,9 @@ COPY . .
 # Prompts are version-controlled inside the image
 COPY prompts/ /app/prompts/
 
-EXPOSE 8000
+ENV PORT=8080
+EXPOSE $PORT
 
 # Single worker — async FastAPI handles concurrency via asyncio
-# Scale workers only when CPU-bound work appears (not at MVP)
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--reload"]
+# Use shell syntax to evaluate the $PORT environment variable dynamically.
+CMD sh -c "uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 30"
