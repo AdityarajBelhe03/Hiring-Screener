@@ -35,10 +35,10 @@ WRITING_PROMPT = load_prompt("writing_quality.txt")
 CRITERION_SCORING_PROMPT = load_prompt("criterion_scoring.txt")
 
 ANALYSIS_SEMAPHORE = asyncio.Semaphore(
-    max(1, int(os.environ.get("ANALYSIS_MAX_CONCURRENCY", "2")))
+    max(1, int(os.environ.get("ANALYSIS_MAX_CONCURRENCY", "20")))
 )
 CRITERION_SCORING_SEMAPHORE = asyncio.Semaphore(
-    max(1, int(os.environ.get("CRITERION_SCORING_MAX_CONCURRENCY", "1")))
+    max(1, int(os.environ.get("CRITERION_SCORING_MAX_CONCURRENCY", "10")))
 )
 
 CONSISTENCY_MAX_CHARS = max(1500, int(os.environ.get("CONSISTENCY_MAX_CHARS", "3500")))

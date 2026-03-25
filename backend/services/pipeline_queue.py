@@ -31,7 +31,7 @@ class PipelineQueue:
             1, int(os.environ.get("MAX_CONCURRENT_PIPELINES_PER_TENANT", "2"))
         )
         self._node_concurrency = max(
-            1, int(os.environ.get("CANDIDATE_MAX_CONCURRENCY", "2"))
+            1, int(os.environ.get("CANDIDATE_MAX_CONCURRENCY", "10"))
         )
 
         self._global_semaphore = asyncio.Semaphore(self._global_limit)

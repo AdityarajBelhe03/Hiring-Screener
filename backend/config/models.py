@@ -98,7 +98,7 @@ CHAIN_4_LLM = _make_lazy_llm(get_chain_4_llm)
 
 # Global chain-call concurrency cap to prevent provider-side throttling
 # during large candidate fan-out. Tune via env in production.
-LLM_CHAIN_MAX_CONCURRENCY = max(1, int(os.environ.get("LLM_CHAIN_MAX_CONCURRENCY", "2")))
+LLM_CHAIN_MAX_CONCURRENCY = max(1, int(os.environ.get("LLM_CHAIN_MAX_CONCURRENCY", "50")))
 LLM_CHAIN_SEMAPHORE = asyncio.Semaphore(LLM_CHAIN_MAX_CONCURRENCY)
 LLM_RATE_LIMIT_MAX_RETRIES = max(1, int(os.environ.get("LLM_RATE_LIMIT_MAX_RETRIES", "4")))
 LLM_RATE_LIMIT_BASE_DELAY = max(0.25, float(os.environ.get("LLM_RATE_LIMIT_BASE_DELAY", "1.5")))
