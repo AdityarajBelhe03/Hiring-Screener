@@ -9,21 +9,21 @@ from services.token_budget import groq_token_budget
 
 load_dotenv()
 
-def _build_groq_llm(temperature: float) -> ChatOpenAI:
+def _build_gemini_llm(temperature: float) -> ChatOpenAI:
     """
-    Build Groq LLM client. Called lazily on first use, not at import time.
-    This ensures GROQ_API_KEY is available from Cloud Run secrets.
+    Build Gemini LLM client via OpenAI-compatible endpoint. Called lazily on first use.
+    This ensures GEMINI_API_KEY is available from Cloud Run secrets.
     """
-    api_key = os.environ.get("GROQ_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GROQ_API_KEY environment variable is not set. "
+            "GEMINI_API_KEY environment variable is not set. "
             "Check Cloud Run secrets configuration — "
-            "ensure GROQ_API_KEY is referenced as a secret env var."
+            "ensure GEMINI_API_KEY is referenced as a secret env var."
         )
     
-    base_url = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
-    model = os.environ.get("GROQ_MODEL_NAME", "openai/gpt-oss-120b")
+    base_url = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    model = os.environ.get("GEMINI_MODEL_NAME", "gemini-2.0-flash")
     
     return ChatOpenAI(
         model=model,
@@ -44,7 +44,7 @@ def _get_llm(cache_attr: str, temperature: float) -> ChatOpenAI:
     global _CHAIN_1_LLM, _CHAIN_2_LLM, _CHAIN_3A_LLM, _CHAIN_3B_LLM, _CHAIN_4_LLM
     current = globals()[cache_attr]
     if current is None:
-        globals()[cache_attr] = _build_groq_llm(temperature)
+        globals()[cache_attr] = _build_gemini_llm(temperature)
     return globals()[cache_attr]
 
 def get_chain_1_llm() -> ChatOpenAI: return _get_llm("_CHAIN_1_LLM", temperature=0.1)
@@ -157,22 +157,13 @@ async def ainvoke_with_limit(chain, payload):
     estimated_tokens = int(os.environ.get("LLM_ESTIMATED_TOKENS_PER_CALL", "600"))
 
     async with LLM_CHAIN_SEMAPHORE:
-        # Wait until there is TPM budget available before issuing the call.
-        await groq_token_budget.acquire(estimated_tokens=estimated_tokens)
+        # We disabled the restrictive Groq token budget check for Gemini 
+        # since Gemini natively gives 1,000,000 TPM on the free tier!
 
         last_error: Exception | None = None
         for attempt in range(1, LLM_RATE_LIMIT_MAX_RETRIES + 1):
             try:
                 result = await chain.ainvoke(payload)
-
-                # Optionally refine the recorded token count with actual usage.
-                try:
-                    if hasattr(result, "usage_metadata"):
-                        actual = getattr(result.usage_metadata, "total_tokens", estimated_tokens)
-                        await groq_token_budget.record(actual_tokens=actual)
-                except Exception:
-                    pass  # recording is optional — never fail the call over it
-
                 return result
 
             except Exception as exc:
