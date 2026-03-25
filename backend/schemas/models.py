@@ -24,7 +24,7 @@ class JDCriterion(BaseModel):
 class JDCriteria(BaseModel):
     criteria: list[JDCriterion]
     role_type: Literal["technical", "non_technical"]
-    seniority: Literal["junior", "mid", "senior"]
+    seniority: Literal["junior", "mid", "senior", "lead", "staff", "executive", "entry", "unknown"]
 
 
 # ── Chain 2: Resume claims ──────────────────────────────────────────────
@@ -93,7 +93,7 @@ class ConsistencyFlagType(str, Enum):
 
 class ConsistencyFlag(BaseModel):
     type: ConsistencyFlagType
-    severity: Literal["HIGH", "MEDIUM", "LOW"]
+    severity: Literal["HIGH", "MEDIUM", "LOW", "UNKNOWN"]
     description: str
     affected_criteria: list[str]
     penalty: float
@@ -130,8 +130,8 @@ class DepthSignals(BaseModel):
 class QuantitativeClaim(BaseModel):
     metric: str
     context: str
-    type: Literal["scale", "performance", "business", "team"]
-    plausibility: Literal["HIGH", "MEDIUM", "LOW", "IMPLAUSIBLE"]
+    type: Literal["scale", "performance", "business", "team", "other", "N/A"]
+    plausibility: Literal["HIGH", "MEDIUM", "LOW", "IMPLAUSIBLE", "UNKNOWN"]
     plausibility_reason: str
     boost: float
 
@@ -147,7 +147,7 @@ class QuantitativeClaims(BaseModel):
 # ── Writing Quality (Method 5) ───────────────────────────────────
 class WritingQualityScore(BaseModel):
     score: float = Field(ge=0.0, le=1.0)
-    level: Literal["excellent", "good", "mediocre", "poor"]
+    level: Literal["excellent", "good", "mediocre", "poor", "unknown"]
     positive_signals: list[str]
     red_flags: list[str]
     global_modifier: float
@@ -181,17 +181,17 @@ class MetaCriterionScore(BaseModel):
 # ── Chain 3A: Meta scoring + HR reasoning ──────────────────────────────
 class ExperienceAssessment(BaseModel):
     total_relevant_years: float = Field(ge=0.0)
-    company_quality: Literal["startup", "smb", "enterprise", "top-tier", "mixed"]
-    seniority_progression: Literal["strong", "steady", "lateral", "declining"]
-    employment_gaps: Literal["none", "minor", "significant"]
-    recent_role_relevance: Literal["high", "medium", "low"]
+    company_quality: Literal["startup", "smb", "enterprise", "top-tier", "mixed", "unknown"]
+    seniority_progression: Literal["strong", "steady", "lateral", "declining", "unclear"]
+    employment_gaps: Literal["none", "minor", "significant", "unclear"]
+    recent_role_relevance: Literal["high", "medium", "low", "unknown"]
 
 
 class EducationAssessment(BaseModel):
     degree: str
     institution: str
     institution_tier: Literal["world-class", "strong-regional", "average", "unknown"]
-    relevance: Literal["high", "medium", "low"]
+    relevance: Literal["high", "medium", "low", "unknown"]
     graduation_year: str
 
 
@@ -201,7 +201,7 @@ class LocationAssessment(BaseModel):
 
 
 class TrajectoryAssessment(BaseModel):
-    direction: Literal["toward-role", "lateral", "away-from-role"]
+    direction: Literal["toward-role", "lateral", "away-from-role", "unclear"]
     risk: Literal["overqualified", "well-matched", "underqualified", "unclear"]
 
 
@@ -237,7 +237,7 @@ class Chain3AOutput(BaseModel):
 # ── Chain 3B: Questions ─────────────────────────────────────────────────
 class Question(BaseModel):
     question: str
-    question_type: Literal["verification", "depth", "gap"]
+    question_type: Literal["verification", "depth", "gap", "other", "unknown"]
     target_claim: str
     rationale: str
     what_good_looks_like: str

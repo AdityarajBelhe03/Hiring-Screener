@@ -157,9 +157,6 @@ async def ainvoke_with_limit(chain, payload):
     estimated_tokens = int(os.environ.get("LLM_ESTIMATED_TOKENS_PER_CALL", "600"))
 
     async with LLM_CHAIN_SEMAPHORE:
-        # We disabled the restrictive Groq token budget check for Gemini 
-        # since Gemini natively gives 1,000,000 TPM on the free tier!
-
         last_error: Exception | None = None
         for attempt in range(1, LLM_RATE_LIMIT_MAX_RETRIES + 1):
             try:
