@@ -49,6 +49,13 @@ RULES:
 - Return ONLY valid JSON. Do NOT wrap output in markdown code fences.
 - Always include top-level keys: `name`, `email`, `github_url`, `skills`, `companies`, `projects`, `education`.
 
+EDUCATION EXTRACTION RULES:
+- Always extract every education entry found.
+- graduation_year is optional — return null if not present.
+- NEVER skip an education entry just because graduation_year is missing.
+- If only institution name is found with a degree, still extract it.
+- B.Tech, B.E., B.Sc, M.Tech, MBA, MCA, BCA are all valid degrees.
+
 GITHUB EXTRACTION:
 - Be highly aggressive in finding GitHub links.
 - They may look like `@username`, `github.com/username`, `https://github.com/username`, or `[GitHub](https://github.com/username)`.

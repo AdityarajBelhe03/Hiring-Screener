@@ -179,6 +179,94 @@ def is_blocklisted_match(criterion_text: str, claim_text: str | None) -> bool:
             return True
     return False
 
+def clean_resume_text(text: str) -> str:
+    """
+    Cleans PDF extraction artifacts before sending to Chain 2.
+    Removes icon font garbage characters that break LLM JSON output.
+    """
+    if not text:
+        return text
+    
+    # Normalise unicode
+    text = unicodedata.normalize("NFKC", text)
+    
+    # Remove common PDF icon font artifacts (FontAwesome, etc.)
+    garbage_chars = [
+        'ï', '§', 'ð', '¡', '\uf0b7', '\uf095', '\uf0e0',
+        '\uf08c', '\uf09b', '\uf015', '\uf041', '\u200b',
+        '\u200c', '\u200d', '\ufeff', '\u00ad'
+    ]
+    for char in garbage_chars:
+        text = text.replace(char, ' ')
+    
+    # Remove lines that are purely symbols with no alphanumeric content
+    lines = text.splitlines()
+    cleaned = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            cleaned.append(line)
+            continue
+        # Keep line if it has at least 2 alphanumeric chars
+        if len(re.sub(r'[^a-zA-Z0-9]', '', stripped)) >= 2:
+            cleaned.append(line)
+    
+    # Collapse excessive whitespace
+    text = '\n'.join(cleaned)
+    text = re.sub(r' {4,}', '   ', text)
+    
+    return text
+
+
+def smart_truncate_resume(text: str, max_chars: int = 8000) -> str:
+    """
+    Truncates long resumes while preserving all section headers.
+    Prevents JSON truncation for 3+ page resumes.
+    """
+    if len(text) <= max_chars:
+        return text
+    
+    print(f"[CHAIN2] Resume {len(text)} chars — truncating to {max_chars}")
+    
+    section_keywords = [
+        'experience', 'work experience', 'employment history',
+        'education', 'academic background',
+        'skills', 'technical skills', 'core competencies',
+        'projects', 'key projects', 'personal projects',
+        'summary', 'professional summary', 'objective',
+        'certifications', 'achievements', 'leadership'
+    ]
+    
+    lines = text.splitlines()
+    section_indices = []
+    
+    for i, line in enumerate(lines):
+        line_lower = line.strip().lower()
+        is_header = (
+            len(line.strip()) < 60
+            and any(kw in line_lower for kw in section_keywords)
+            and not line.strip().startswith(('•', '-', '*'))
+        )
+        if is_header:
+            section_indices.append(i)
+    
+    if not section_indices:
+        return text[:max_chars]
+    
+    # Always keep first 2000 chars (contact + summary)
+    result = [text[:2000]]
+    chars_budget = max_chars - 2000
+    chars_per_section = chars_budget // max(len(section_indices), 1)
+    
+    for idx in section_indices:
+        start_char = sum(len(l) + 1 for l in lines[:idx])
+        end_char = start_char + chars_per_section
+        chunk = text[start_char:end_char]
+        result.append(chunk)
+    
+    return '\n\n'.join(result)
+
+
 async def parse_resume(state: CandidateState):
     """
     Node 1 (Inner Graph): Parses resume into claims.
@@ -187,6 +275,12 @@ async def parse_resume(state: CandidateState):
     resume_text = state.get('resume_text')
     if not resume_text or not str(resume_text).strip():
         raise ValueError("No resume_text provided")
+
+    # Clean and truncate before sending to LLM
+    resume_text = clean_resume_text(resume_text)
+    resume_text = smart_truncate_resume(resume_text, max_chars=8000)
+    
+    print(f"[CHAIN2] Resume text after cleaning: {len(resume_text)} chars")
 
     max_attempts = 3
     last_error = None

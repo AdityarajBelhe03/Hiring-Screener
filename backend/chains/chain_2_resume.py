@@ -184,9 +184,24 @@ def _extract_name_from_resume(text: str) -> str:
 
 
 def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
+    """
+    Last-resort fallback when Chain 2 LLM completely fails.
+    NOW extracts companies from date patterns in raw text.
+    """
     text = resume_text or ""
+    
+    # ── LOUD WARNING ──────────────────────────────────────────
+    print(
+        "[CHAIN2] ⚠️  HEURISTIC FALLBACK TRIGGERED. "
+        "Chain 2 LLM parsing failed completely. "
+        "Companies and education may be incomplete. "
+        f"Resume length: {len(text)} chars. "
+        "Check PDF quality and token limits."
+    )
+    
     text_lower = text.lower()
-
+    
+    # Skills — existing code unchanged
     known_skills = [
         "python", "java", "javascript", "typescript", "c#", "c++", "go", "rust",
         "react", "angular", "node.js", "node", "asp.net", "dotnet", "sql", "mongodb",
@@ -197,24 +212,77 @@ def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
     for skill in known_skills:
         if skill in text_lower:
             canonical = skill.upper() if skill in {"c#", "c++", "sql"} else skill.title()
-            skills.append({"name": canonical, "claimed_years": None, "context": "Extracted from resume text"})
-
-    if not skills and text.strip():
-        skills = [
-            {
-                "name": "General Software Development",
+            skills.append({
+                "name": canonical,
                 "claimed_years": None,
-                "context": "Fallback extracted from resume when structured parse failed",
-            }
-        ]
+                "context": "Extracted from resume text"
+            })
 
+    # Companies — NEW: extract from date patterns
+    companies = []
+    lines = text.splitlines()
+    year_range = re.compile(
+        r'(\d{4})\s*[-–—]\s*(\d{4}|Present|Current|Now)',
+        re.IGNORECASE
+    )
+    month_year = re.compile(
+        r'(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s.]+\d{4}',
+        re.IGNORECASE
+    )
+    
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or len(stripped) > 100:
+            continue
+        if stripped.startswith(('•', '-', '*', '#')):
+            continue
+        
+        # Look for date nearby (same line or next 2 lines)
+        context_text = ' '.join(lines[i:i+3])
+        has_date = year_range.search(context_text) or month_year.search(context_text)
+        if not has_date:
+            continue
+        
+        # Skip if line itself is just a date
+        if year_range.match(stripped) or month_year.match(stripped):
+            continue
+        
+        # Compute duration
+        duration_years = None
+        match = year_range.search(context_text)
+        if match:
+            try:
+                start_yr = int(match.group(1))
+                end_raw = match.group(2)
+                end_yr = 2026 if end_raw.lower() in ('present','current','now') \
+                         else int(end_raw)
+                duration_years = round(float(end_yr - start_yr), 1)
+            except Exception:
+                pass
+        
+        companies.append({
+            "name": stripped[:80],
+            "title": "Unknown",
+            "start_date": None,
+            "end_date": None,
+            "duration_years": duration_years
+        })
+        
+        if len(companies) >= 5:
+            break
+
+    # Education — existing regex code unchanged
     education = []
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line:
             continue
-        if re.search(r"\b(university|college|institute|school)\b", line, re.IGNORECASE):
-            education.append({"institution": line[:120], "degree": "Unknown", "graduation_year": None})
+        if re.search(r"\b(university|college|institute|school|academy)\b", line, re.IGNORECASE):
+            education.append({
+                "institution": line[:120],
+                "degree": "Unknown",
+                "graduation_year": None
+            })
             if len(education) >= 2:
                 break
 
@@ -223,7 +291,7 @@ def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
         "email": _extract_best_email(text),
         "github_url": _extract_best_github_url(text),
         "skills": skills[:30],
-        "companies": [],
+        "companies": companies,
         "projects": [],
         "education": education,
     }
