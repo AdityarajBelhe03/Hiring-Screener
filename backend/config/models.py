@@ -23,7 +23,7 @@ def _build_gemini_llm(temperature: float) -> ChatOpenAI:
         )
     
     base_url = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-    model = os.environ.get("GEMINI_MODEL_NAME", "gemini-2.0-flash")
+    model = os.environ.get("GEMINI_MODEL_NAME", "gemini-2.5-flash")
     
     return ChatOpenAI(
         model=model,
