@@ -520,15 +520,20 @@ def _patch_candidate_status(candidate_id: str, status: str) -> None:
         supabase.table("candidates").update({"status": status}).eq("id", candidate_id).execute()
         return
     except Exception:
-        pass
+        pass  # status column may not exist yet — fall through to reasoning-based fallback
 
     # Fallback for DBs where `status` column is not yet migrated.
-    res = supabase.table("candidates").select("reasoning").eq("id", candidate_id).limit(1).execute()
-    if not res.data:
-        raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
-    reasoning = _safe_json(res.data[0].get("reasoning"))
-    reasoning["ui_status"] = status
-    supabase.table("candidates").update({"reasoning": reasoning}).eq("id", candidate_id).execute()
+    try:
+        res = supabase.table("candidates").select("reasoning").eq("id", candidate_id).limit(1).execute()
+        if not res.data:
+            raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found")
+        reasoning = _safe_json(res.data[0].get("reasoning"))
+        reasoning["ui_status"] = status
+        supabase.table("candidates").update({"reasoning": reasoning}).eq("id", candidate_id).execute()
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update candidate status: {e}")
 
 
 @router.patch("/{candidate_id}/shortlist")

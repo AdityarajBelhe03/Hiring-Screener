@@ -7,26 +7,28 @@ interface RecommendationBadgeProps {
   className?: string
 }
 
-export function RecommendationBadge({ recommendation, className }: RecommendationBadgeProps) {
-  const config = {
-    'Prioritise': {
-      bg: 'bg-success/20',
-      border: 'border-success/30',
-      text: 'text-success',
-    },
-    'Consider': {
-      bg: 'bg-warning/20',
-      border: 'border-warning/30',
-      text: 'text-warning',
-    },
-    'Probe Before Deciding': {
-      bg: 'bg-destructive/20',
-      border: 'border-destructive/30',
-      text: 'text-destructive',
-    },
-  }
+const config: Record<string, { bg: string; border: string; text: string }> = {
+  'Prioritise': {
+    bg: 'bg-success/20',
+    border: 'border-success/30',
+    text: 'text-success',
+  },
+  'Consider': {
+    bg: 'bg-warning/20',
+    border: 'border-warning/30',
+    text: 'text-warning',
+  },
+  'Probe Before Deciding': {
+    bg: 'bg-destructive/20',
+    border: 'border-destructive/30',
+    text: 'text-destructive',
+  },
+}
 
-  const style = config[recommendation]
+const fallbackStyle = config['Probe Before Deciding']
+
+export function RecommendationBadge({ recommendation, className }: RecommendationBadgeProps) {
+  const style = config[recommendation] || fallbackStyle
 
   return (
     <span

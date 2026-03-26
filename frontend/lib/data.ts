@@ -150,7 +150,7 @@ export function normalizeCandidate(input: CandidateResult): Candidate {
     name: input.name || input.candidate_name,
     title: input.title || titleCompany.title,
     company: input.company || titleCompany.company,
-    years: Number(input.years || backend?.hr_assessment?.experience?.total_relevant_years || 0),
+    years: Number(input.years ?? backend?.hr_assessment?.experience?.total_relevant_years ?? 0),
     score: Number(input.score || toPercent(backend?.final_score || input.aggregate_score || 0)),
     technical: Number(input.technical || toPercent(backend?.technical_score || 0)),
     meta: Number(input.meta || toPercent(backend?.meta_score || 0)),

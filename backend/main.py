@@ -14,13 +14,19 @@ app.include_router(jobs_router)
 app.include_router(candidates_router)
 app.include_router(apply_router)
 
+import os as _os
+
+_allowed_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+_vercel_url = _os.getenv("VERCEL_FRONTEND_URL")
+if _vercel_url:
+    _allowed_origins.append(_vercel_url)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "*"  # Allow all origins temporarily for MVP Vercel preview URLs
-    ],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

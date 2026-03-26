@@ -225,6 +225,7 @@ export default function PipelinePage() {
     if (sortBy === 'score') return b.score - a.score
     if (sortBy === 'name') return a.name.localeCompare(b.name)
     if (sortBy === 'experience') return b.years - a.years
+    if (sortBy === 'date') return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
     return 0
   })
 

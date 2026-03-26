@@ -929,11 +929,13 @@ def compute_total_experience_years(companies: list[dict]) -> float:
         if start_val and end_val and end_val > start_val:
             intervals.append((start_val, end_val))
         elif start_val and duration:
-            end_val = start_val + float(duration)
-            intervals.append((start_val, end_val))
+            dur_float = _safe_float(duration)
+            if dur_float is not None and dur_float > 0:
+                end_val = start_val + dur_float
+                intervals.append((start_val, end_val))
 
     if not intervals:
-        return round(sum(float(c.get("duration_years") or 0) for c in companies if c.get("duration_years")), 1)
+        return round(sum(_safe_float(c.get("duration_years")) or 0 for c in companies if c.get("duration_years")), 1)
 
     intervals.sort(key=lambda x: x[0])
     merged = [intervals[0]]
@@ -1033,7 +1035,7 @@ def merge_hr_assessment_with_fallback(hr_assessment: dict | None, fallback_hr: d
         for key, primary_value in primary_section.items():
             if key == "total_relevant_years":
                 pv = _safe_float(primary_value)
-                if pv is not None and pv > 0:
+                if pv is not None and pv >= 0:
                     section_values[key] = pv
             elif not _is_unknown_text(primary_value):
                 section_values[key] = primary_value
@@ -1087,9 +1089,11 @@ def derive_recommendation_floor(aggregate: float, hr_assessment: dict) -> str:
     employment_gaps = experience.get("employment_gaps")
     risk = trajectory.get("risk")
 
-    if aggregate >= 0.80 and risk == "well-matched" and employment_gaps != "significant":
+    if aggregate >= 0.85 and risk == "well-matched" and employment_gaps not in ("significant", None):
+        return "Prioritise"
+    if aggregate >= 0.80 and risk in ("well-matched", "overqualified") and employment_gaps != "significant":
         return "Consider"
-    if aggregate >= 0.70 and employment_gaps == "none":
+    if aggregate >= 0.70 and employment_gaps in ("none", "minor"):
         return "Consider"
     return "Probe Before Deciding"
 
@@ -2000,24 +2004,27 @@ async def merge_final_score(state: CandidateState):
                         print(f"[HR] Overriding LLM total_years {llm_years} → computed {computed_years}")
                         exp["total_relevant_years"] = computed_years
 
-    technical_component = weighted_average(
+    _tech_avg = weighted_average(
         [
             (item.get("adjusted_score"), item.get("weight", 1.0))
             for item in technical_criteria
             if isinstance(item, dict)
         ]
-    ) or 0.5
-    meta_component = weighted_average(
+    )
+    technical_component = _tech_avg if technical_criteria else 0.5
+    _meta_avg = weighted_average(
         [
             (item.get("adjusted_score"), item.get("weight", 1.0))
             for item in merged_meta_criteria
             if isinstance(item, dict)
         ]
-    ) or 0.4
+    )
+    meta_component = _meta_avg if merged_meta_criteria else 0.4
 
     hr_modifier = compute_hr_modifier(hr_assessment)
     hr_component = normalize_hr_component(hr_modifier)
-    writing_modifier = float(writing_quality.get("global_modifier", 1.0) or 1.0)
+    _raw_wm = _safe_float(writing_quality.get("global_modifier", 1.0))
+    writing_modifier = max(0.5, min(1.5, _raw_wm if _raw_wm is not None and _raw_wm > 0 else 1.0))
 
     if scoring_path == ScoringPath.GITHUB_AND_TEXT.value:
         commits = int(github_signals.get("commits_last_90_days", 0) or 0) if isinstance(github_signals, dict) else 0
@@ -2117,7 +2124,7 @@ async def generate_questions(state: CandidateState):
         "hr_assessment": chain3a_output.get("hr_assessment", {}),
         "validation_states": validation_states,
         "aggregate_score": scores.get("aggregate"),
-        "recommendation": scores.get("recommendation") or chain3a_output.get("recommendation"),
+        "recommendation": scores.get("recommendation") or chain3a_output.get("recommendation") or "Probe Before Deciding",
     }
 
     try:
