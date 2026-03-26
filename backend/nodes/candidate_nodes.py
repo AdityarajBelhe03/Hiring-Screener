@@ -1089,11 +1089,11 @@ def derive_recommendation_floor(aggregate: float, hr_assessment: dict) -> str:
     employment_gaps = experience.get("employment_gaps")
     risk = trajectory.get("risk")
 
-    if aggregate >= 0.85 and risk == "well-matched" and employment_gaps not in ("significant", None):
+    if aggregate >= 0.72 and risk == "well-matched" and employment_gaps not in ("significant", None):
         return "Prioritise"
-    if aggregate >= 0.80 and risk in ("well-matched", "overqualified") and employment_gaps != "significant":
+    if aggregate >= 0.65 and risk in ("well-matched", "overqualified") and employment_gaps != "significant":
         return "Consider"
-    if aggregate >= 0.70 and employment_gaps in ("none", "minor"):
+    if aggregate >= 0.58 and employment_gaps in ("none", "minor"):
         return "Consider"
     return "Probe Before Deciding"
 
