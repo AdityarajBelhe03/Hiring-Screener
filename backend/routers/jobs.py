@@ -119,6 +119,7 @@ async def list_jobs():
                 supabase.table("candidates")
                 .select("job_id, scores, reasoning")
                 .in_("job_id", job_ids)
+                .neq("status", "skipped")
                 .execute()
             )
             for cand in candidates_res.data or []:
@@ -321,6 +322,7 @@ async def get_job(job_id: str):
             supabase.table("candidates")
             .select("job_id, scores, reasoning")
             .eq("job_id", job_id)
+            .neq("status", "skipped")
             .execute()
         )
         candidates = cand_res.data or []

@@ -1,6 +1,7 @@
 import os
 import json
 import re
+from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from config.models import CHAIN_2_LLM, ainvoke_with_limit
 from schemas.models import ResumeClaims
@@ -254,7 +255,7 @@ def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
             try:
                 start_yr = int(match.group(1))
                 end_raw = match.group(2)
-                end_yr = 2026 if end_raw.lower() in ('present','current','now') \
+                end_yr = datetime.now().year if end_raw.lower() in ('present','current','now') \
                          else int(end_raw)
                 duration_years = round(float(end_yr - start_yr), 1)
             except Exception:
@@ -442,10 +443,13 @@ async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
     """
     Executes Chain 2: extracts all claims from a Markdown resume into structured ResumeClaims.
     """
+    from datetime import datetime
+    today_date = datetime.now().strftime("%B %d, %Y")
+
     structured_err: Exception | None = None
     if CHAIN_2_USE_STRUCTURED:
         try:
-            result = await ainvoke_with_limit(chain_2_structured_parser, {"resume_text": resume_text})
+            result = await ainvoke_with_limit(chain_2_structured_parser, {"resume_text": resume_text, "today_date": today_date})
             if isinstance(result, ResumeClaims):
                 return result
             if isinstance(result, dict):
@@ -463,7 +467,7 @@ async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
                 return ResumeClaims.model_validate(normalized)
 
     try:
-        raw_response = await ainvoke_with_limit(chain_2_raw_parser, {"resume_text": resume_text})
+        raw_response = await ainvoke_with_limit(chain_2_raw_parser, {"resume_text": resume_text, "today_date": today_date})
     except Exception as raw_err:
         if _is_tpd_error(raw_err) or _is_rate_limited_error(raw_err):
             heuristic = _heuristic_resume_claims_fallback(resume_text)

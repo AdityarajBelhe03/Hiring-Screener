@@ -232,7 +232,13 @@ async def consistency_analysis_node(state: CandidateState) -> dict:
         return {"consistency_report": CONSISTENCY_FALLBACK}
 
     try:
-        prompt = CONSISTENCY_PROMPT.replace("{resume_text}", raw_text[:CONSISTENCY_MAX_CHARS])
+        from datetime import datetime
+        today_date = datetime.now().strftime("%B %d, %Y")  # e.g. "March 26, 2026"
+        prompt = (
+            CONSISTENCY_PROMPT
+            .replace("{today_date}", today_date)
+            .replace("{resume_text}", raw_text[:CONSISTENCY_MAX_CHARS])
+        )
         response = await _invoke_prompt(prompt)
         data = safe_parse_json(_response_text(response), CONSISTENCY_FALLBACK)
         parsed = ConsistencyReport.model_validate(data).model_dump()

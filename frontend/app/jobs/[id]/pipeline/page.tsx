@@ -200,6 +200,47 @@ export default function PipelinePage() {
     prevIsRunning.current = isRunning
   }, [isRunning, loading, addToast])
 
+  // ── Derived lists — must be useMemo hooks ABOVE early returns (Rules of Hooks) ──
+  const filteredCandidates = useMemo(
+    () =>
+      visibleCandidates.filter((c) => {
+        if (c.recommendation === 'Prioritise' && !filters.prioritise) return false
+        if (c.recommendation === 'Consider' && !filters.consider) return false
+        if (c.recommendation === 'Probe Before Deciding' && !filters.probe) return false
+        if (c.score < filters.scoreRange[0] || c.score > filters.scoreRange[1]) return false
+        if (c.years < filters.experienceRange[0] || c.years > filters.experienceRange[1]) return false
+        return true
+      }),
+    [visibleCandidates, filters]
+  )
+
+  const sortedCandidates = useMemo(
+    () =>
+      [...filteredCandidates].sort((a, b) => {
+        if (sortBy === 'score') return b.score - a.score
+        if (sortBy === 'name') return a.name.localeCompare(b.name)
+        if (sortBy === 'experience') return b.years - a.years
+        if (sortBy === 'date') return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+        return 0
+      }),
+    [filteredCandidates, sortBy]
+  )
+
+  const tiers = useMemo(() => {
+    const scored = [...sortedCandidates].sort((a, b) => b.score - a.score)
+    const total = scored.length
+    if (total === 0) return { strong: [], good: [], possible: [], weak: [] }
+    const q1 = Math.ceil(total * 0.25)
+    const q2 = Math.ceil(total * 0.50)
+    const q3 = Math.ceil(total * 0.75)
+    return {
+      strong: scored.slice(0, q1),
+      good: scored.slice(q1, q2),
+      possible: scored.slice(q2, q3),
+      weak: scored.slice(q3),
+    }
+  }, [sortedCandidates])
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background dark flex items-center justify-center text-muted-foreground">
@@ -212,29 +253,7 @@ export default function PipelinePage() {
     return <div className="min-h-screen bg-background dark flex items-center justify-center text-foreground">Job not found</div>
   }
 
-  const filteredCandidates = visibleCandidates.filter((c) => {
-    if (c.recommendation === 'Prioritise' && !filters.prioritise) return false
-    if (c.recommendation === 'Consider' && !filters.consider) return false
-    if (c.recommendation === 'Probe Before Deciding' && !filters.probe) return false
-    if (c.score < filters.scoreRange[0] || c.score > filters.scoreRange[1]) return false
-    if (c.years < filters.experienceRange[0] || c.years > filters.experienceRange[1]) return false
-    return true
-  })
 
-  const sortedCandidates = [...filteredCandidates].sort((a, b) => {
-    if (sortBy === 'score') return b.score - a.score
-    if (sortBy === 'name') return a.name.localeCompare(b.name)
-    if (sortBy === 'experience') return b.years - a.years
-    if (sortBy === 'date') return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
-    return 0
-  })
-
-  const tiers = {
-    strong: sortedCandidates.filter((c) => c.score >= 85),
-    good: sortedCandidates.filter((c) => c.score >= 70 && c.score < 85),
-    possible: sortedCandidates.filter((c) => c.score >= 50 && c.score < 70),
-    weak: sortedCandidates.filter((c) => c.score < 50),
-  }
 
   const avgScore = visibleCandidates.length > 0
     ? Math.round(visibleCandidates.reduce((sum, c) => sum + c.score, 0) / visibleCandidates.length)

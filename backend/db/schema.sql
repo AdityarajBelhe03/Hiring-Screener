@@ -161,6 +161,8 @@ WITH CHECK (tenant_id = (auth.jwt() ->> 'tenant_id')::uuid);
 CREATE INDEX idx_jobs_tenant ON jobs(tenant_id);
 CREATE INDEX idx_candidates_job ON candidates(job_id);
 CREATE INDEX idx_candidates_tenant ON candidates(tenant_id);
+CREATE INDEX idx_jd_embeddings_job ON jd_embeddings(job_id);
+CREATE INDEX idx_resume_embeddings_candidate ON resume_embeddings(candidate_id);
 
 -- pgvector cosine distance index (speeds up base_score queries)
 CREATE INDEX jd_embeddings_embedding_idx ON jd_embeddings USING ivfflat (embedding vector_cosine_ops);

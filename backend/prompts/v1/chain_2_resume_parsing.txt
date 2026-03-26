@@ -64,7 +64,7 @@ GITHUB EXTRACTION:
 
 DURATION RULES FOR `duration_years`:
 - If both start and end dates are present, calculate duration in years to 1 decimal place.
-- If end date is "Present" or "Current", calculate duration from start date until March 2026 (the current date). Example: "Jan 2024 – Present" = 2.2 years.
+- If end date is "Present" or "Current", calculate duration from start date until {today_date} (the current date). Example: "Jan 2024 – Present" should be calculated using today's date.
 - Do the math explicitly: count the months between start and end, then divide by 12. Do NOT guess or round to convenient numbers.
 - If month is missing but year exists, still estimate conservatively using available year information.
 - If only a rough duration is implied in nearby text, estimate conservatively.

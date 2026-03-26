@@ -273,12 +273,16 @@ async def run_chain_3a(payload: Chain3AInput | dict) -> Chain3AOutput:
     pool_summary = json.dumps(slim_pool, default=str, separators=(",", ":"))
     scoring_path = str(data.get("scoring_path") or candidate_profile.get("scoring_path") or "").strip()
 
+    from datetime import datetime
+    today_date = datetime.now().strftime("%B %d, %Y")
+
     response = await ainvoke_with_limit(chain_3a_assessor, 
         {
             "candidate_profile_json": candidate_profile_json,
             "scoring_path": scoring_path,
             "meta_criteria_list": meta_criteria_list,
             "pool_summary": pool_summary,
+            "today_date": today_date,
         }
     )
     content = _response_text(response)

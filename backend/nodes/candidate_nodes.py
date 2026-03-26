@@ -887,7 +887,8 @@ def _parse_date_to_fractional_year(raw: str, fallback_current: bool = False) -> 
     if not raw:
         return None
     if raw in ('present', 'current', 'now'):
-        return 2026.25 if fallback_current else None  # ~March 2026
+        now = datetime.now()
+        return now.year + (now.month - 1) / 12.0 if fallback_current else None
 
     year_match = re.search(r'\d{4}', raw)
     if not year_match:
@@ -922,7 +923,8 @@ def compute_total_experience_years(companies: list[dict]) -> float:
         # For end_date, treat "Present"/"Current"/"" as current date
         end_lower = str(end_raw).strip().lower()
         if end_lower in ('present', 'current', 'now', ''):
-            end_val = 2026.25  # ~March 2026
+            now = datetime.now()
+            end_val = now.year + (now.month - 1) / 12.0
         else:
             end_val = _parse_date_to_fractional_year(end_raw)
 
