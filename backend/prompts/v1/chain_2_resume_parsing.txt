@@ -64,7 +64,8 @@ GITHUB EXTRACTION:
 
 DURATION RULES FOR `duration_years`:
 - If both start and end dates are present, calculate duration in years to 1 decimal place.
-- If end date is "Present", calculate duration from start date until now.
+- If end date is "Present" or "Current", calculate duration from start date until March 2026 (the current date). Example: "Jan 2024 – Present" = 2.2 years.
+- Do the math explicitly: count the months between start and end, then divide by 12. Do NOT guess or round to convenient numbers.
 - If month is missing but year exists, still estimate conservatively using available year information.
 - If only a rough duration is implied in nearby text, estimate conservatively.
 - If duration cannot be inferred at all, return `null`.
@@ -77,16 +78,21 @@ SKILL EXTRACTION RULES:
 - Normalize skill names conservatively. Keep the candidate's wording when possible.
 
 PROJECT EXTRACTION RULES:
+- Extract EVERY named project in the resume. Do NOT stop after the first project.
 - Projects section is strong evidence. Do not skip it.
 - If a project description mentions technologies, include them in `technologies`.
 - If technologies are implied by adjacent bullet points, include them.
 - Prefer named projects over generic "worked on multiple projects" statements.
 
 WORK EXPERIENCE RULES:
+- Extract EVERY company/role listed under Experience, Work Experience, or Employment History. Do NOT stop after the first entry.
 - Preserve the most specific title and company name available.
+- Explicitly extract "Freelance", "Independent Consultant", and "Contractor" roles as valid companies, treating the self-employment title or client as the company name.
 - Include each role separately if the candidate changed titles within the same company and the resume makes that distinction clear.
 - Do not merge distinct companies or distinct roles unless the resume clearly treats them as one entry.
+- Always include `start_date` and `end_date` strings exactly as they appear in the resume (e.g. "Jan 2024", "Dec 2024", "Present").
 
 QUALITY BAR:
 - Missing a real project or a real company is worse than returning a sparse but correct object.
 - If information is absent, return empty lists or `null` values rather than inventing data.
+- COMPLETENESS CHECK: Before returning, verify that the number of companies matches the number of distinct roles in the Experience section, and the number of projects matches the number of named projects in the Projects section. If you missed any, go back and extract them.

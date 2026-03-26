@@ -47,20 +47,14 @@ def _parse_github_username(url: str | None) -> str:
 
 
 def _derive_years(parsed_claims: dict[str, Any], hr_assessment: dict[str, Any]) -> float:
-    companies = parsed_claims.get("companies") if isinstance(parsed_claims.get("companies"), list) else []
-    total = 0.0
-    for company in companies:
-        if not isinstance(company, dict):
-            continue
-        try:
-            duration = float(company.get("duration_years") or 0.0)
-        except Exception:
-            duration = 0.0
-        if duration > 0:
-            total += duration
+    from nodes.candidate_nodes import compute_total_experience_years
 
+    companies = parsed_claims.get("companies") if isinstance(parsed_claims.get("companies"), list) else []
+
+    # Use the overlap-aware calculation from dates first
+    total = compute_total_experience_years(companies)
     if total > 0:
-        return round(total, 1)
+        return total
 
     exp = hr_assessment.get("experience") if isinstance(hr_assessment, dict) else {}
     try:

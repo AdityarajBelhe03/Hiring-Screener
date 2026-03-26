@@ -218,28 +218,33 @@ def clean_resume_text(text: str) -> str:
     return text
 
 
-def smart_truncate_resume(text: str, max_chars: int = 8000) -> str:
+def smart_truncate_resume(text: str, max_chars: int = 12000) -> str:
     """
     Truncates long resumes while preserving all section headers.
-    Prevents JSON truncation for 3+ page resumes.
+    Prioritises Experience and Projects sections with larger budgets.
     """
     if len(text) <= max_chars:
         return text
-    
+
     print(f"[CHAIN2] Resume {len(text)} chars — truncating to {max_chars}")
-    
+
+    # High-priority sections get 2x budget share
+    priority_keywords = {
+        'experience', 'work experience', 'employment history',
+        'projects', 'key projects', 'personal projects', 'technical projects',
+    }
     section_keywords = [
         'experience', 'work experience', 'employment history',
         'education', 'academic background',
         'skills', 'technical skills', 'core competencies',
-        'projects', 'key projects', 'personal projects',
+        'projects', 'key projects', 'personal projects', 'technical projects',
         'summary', 'professional summary', 'objective',
         'certifications', 'achievements', 'leadership'
     ]
-    
+
     lines = text.splitlines()
-    section_indices = []
-    
+    sections = []  # list of (line_index, is_priority)
+
     for i, line in enumerate(lines):
         line_lower = line.strip().lower()
         is_header = (
@@ -248,22 +253,27 @@ def smart_truncate_resume(text: str, max_chars: int = 8000) -> str:
             and not line.strip().startswith(('•', '-', '*'))
         )
         if is_header:
-            section_indices.append(i)
-    
-    if not section_indices:
+            is_priority = any(kw in line_lower for kw in priority_keywords)
+            sections.append((i, is_priority))
+
+    if not sections:
         return text[:max_chars]
-    
+
     # Always keep first 2000 chars (contact + summary)
     result = [text[:2000]]
     chars_budget = max_chars - 2000
-    chars_per_section = chars_budget // max(len(section_indices), 1)
-    
-    for idx in section_indices:
+
+    # Priority sections get 2 shares, normal sections get 1
+    total_shares = sum(2 if pri else 1 for _, pri in sections)
+    chars_per_share = chars_budget // max(total_shares, 1)
+
+    for idx, is_priority in sections:
         start_char = sum(len(l) + 1 for l in lines[:idx])
-        end_char = start_char + chars_per_section
+        budget = chars_per_share * (2 if is_priority else 1)
+        end_char = start_char + budget
         chunk = text[start_char:end_char]
         result.append(chunk)
-    
+
     return '\n\n'.join(result)
 
 
@@ -278,7 +288,7 @@ async def parse_resume(state: CandidateState):
 
     # Clean and truncate before sending to LLM
     resume_text = clean_resume_text(resume_text)
-    resume_text = smart_truncate_resume(resume_text, max_chars=8000)
+    resume_text = smart_truncate_resume(resume_text, max_chars=12000)
     
     print(f"[CHAIN2] Resume text after cleaning: {len(resume_text)} chars")
 
@@ -862,6 +872,83 @@ def _safe_float(value) -> float | None:
         return None
 
 
+MONTH_MAP = {
+    'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+    'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
+    'january': 1, 'february': 2, 'march': 3, 'april': 4,
+    'june': 6, 'july': 7, 'august': 8, 'september': 9,
+    'october': 10, 'november': 11, 'december': 12,
+}
+
+
+def _parse_date_to_fractional_year(raw: str, fallback_current: bool = False) -> float | None:
+    """Parse a date string like 'Jan 2024' or '2024' into a fractional year (e.g. 2024.0)."""
+    raw = str(raw or "").strip().lower()
+    if not raw:
+        return None
+    if raw in ('present', 'current', 'now'):
+        return 2026.25 if fallback_current else None  # ~March 2026
+
+    year_match = re.search(r'\d{4}', raw)
+    if not year_match:
+        return None
+    year = int(year_match.group())
+
+    # Try to extract month for precision
+    for month_str, month_num in MONTH_MAP.items():
+        if month_str in raw:
+            return year + (month_num - 1) / 12.0
+
+    return float(year)
+
+
+def compute_total_experience_years(companies: list[dict]) -> float:
+    """
+    Computes total professional experience as a non-overlapping timeline.
+    Uses date intervals with month-level precision and merges overlapping periods.
+    """
+    if not companies:
+        return 0.0
+
+    intervals = []
+
+    for company in companies:
+        start_raw = company.get("start_date") or ""
+        end_raw = company.get("end_date") or ""
+        duration = company.get("duration_years")
+
+        start_val = _parse_date_to_fractional_year(start_raw)
+
+        # For end_date, treat "Present"/"Current"/"" as current date
+        end_lower = str(end_raw).strip().lower()
+        if end_lower in ('present', 'current', 'now', ''):
+            end_val = 2026.25  # ~March 2026
+        else:
+            end_val = _parse_date_to_fractional_year(end_raw)
+
+        if start_val and end_val and end_val > start_val:
+            intervals.append((start_val, end_val))
+        elif start_val and duration:
+            end_val = start_val + float(duration)
+            intervals.append((start_val, end_val))
+
+    if not intervals:
+        return round(sum(float(c.get("duration_years") or 0) for c in companies if c.get("duration_years")), 1)
+
+    intervals.sort(key=lambda x: x[0])
+    merged = [intervals[0]]
+
+    for start, end in intervals[1:]:
+        last_start, last_end = merged[-1]
+        if start <= last_end:
+            merged[-1] = (last_start, max(last_end, end))
+        else:
+            merged.append((start, end))
+
+    total = sum(end - start for start, end in merged)
+    return round(float(total), 1)
+
+
 def infer_hr_assessment_from_claims(parsed_claims: dict, job_title: str = "") -> dict:
     """
     Build a conservative HR assessment directly from parsed claims.
@@ -872,16 +959,9 @@ def infer_hr_assessment_from_claims(parsed_claims: dict, job_title: str = "") ->
     companies = claims.get("companies") if isinstance(claims.get("companies"), list) else []
     education = claims.get("education") if isinstance(claims.get("education"), list) else []
 
-    total_years = 0.0
-    for company in companies:
-        if not isinstance(company, dict):
-            continue
-        duration_years = _safe_float(company.get("duration_years"))
-        if duration_years and duration_years > 0:
-            total_years += duration_years
-
+    total_years = compute_total_experience_years(companies)
     if total_years > 0:
-        hr["experience"]["total_relevant_years"] = round(total_years, 2)
+        hr["experience"]["total_relevant_years"] = total_years
 
     role_titles = [
         normalize_text(company.get("title"))
@@ -1906,6 +1986,19 @@ async def merge_final_score(state: CandidateState):
     hr_assessment = chain3a_output.get("hr_assessment") if isinstance(chain3a_output, dict) else None
     fallback_hr = infer_hr_assessment_from_claims(parsed_claims, scores.get("job_title", ""))
     hr_assessment = merge_hr_assessment_with_fallback(hr_assessment, fallback_hr)
+
+    # Override LLM's total_years with mathematically computed value
+    companies = parsed_claims.get("companies") or []
+    if companies:
+        computed_years = compute_total_experience_years(companies)
+        if computed_years > 0:
+            if isinstance(hr_assessment, dict):
+                exp = hr_assessment.get("experience", {})
+                if isinstance(exp, dict):
+                    llm_years = exp.get("total_relevant_years", 0)
+                    if abs(computed_years - float(llm_years or 0)) > 0.5:
+                        print(f"[HR] Overriding LLM total_years {llm_years} → computed {computed_years}")
+                        exp["total_relevant_years"] = computed_years
 
     technical_component = weighted_average(
         [

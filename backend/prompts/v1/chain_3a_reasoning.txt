@@ -52,6 +52,12 @@ at Tier-1 companies requires these skills by definition.
 TASK 2 - HR ASSESSMENT
 Return structured assessments for:
 - Work experience (relevant years, company quality, seniority progression, employment gaps > 6 months, recent role relevance)
+
+CRITICAL RULES FOR "total_relevant_years":
+1. Calculate the candidate's TOTAL ABSOLUTE timeline of professional experience in years. Do not reduce this number based on the job role.
+2. CLEARLY IGNORE all Internships, Student Roles, Teaching Assistantships, and Academic Projects.
+3. Cross-reference your mathematical chronological timeline with any "Summary" paragraphs (e.g. if they write "5+ years of experience"). If their timeline math contradicts their summary claims, be smart and output the true mathematical timeline.
+4. OVERLAPPING ROLES RULE: If a candidate held multiple roles simultaneously, compute the CHRONOLOGICAL SPAN, not the sum of durations! (e.g. Company A Jan 2021-Dec 2024 + Company B Jan 2024-Present = ~4.2 years, NOT 5.2). Freelance/Consulting running parallel counts as ONE timeline.
 - Education (degree relevance, institution tier, graduation year)
 - Location and availability (if inferable)
 - Career trajectory (toward role/lateral/away, risk)
