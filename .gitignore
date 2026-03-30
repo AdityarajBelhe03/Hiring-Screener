@@ -23,6 +23,7 @@ env/
 htmlcov/
 .coverage
 *.cover
+.cursorrules
 
 # Node / Next.js
 node_modules/
