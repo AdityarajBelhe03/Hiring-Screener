@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 
 @config '../tailwind.config.ts';
+@custom-variant dark (&:is(.dark *));
 
 :root {
   --background: #F7F8F9;
@@ -27,7 +28,53 @@
   --border: #E5E7EB;
   --input: #E5E7EB;
   --ring: #3353E3;
+  --primary-hover: #2842C8;
+  --info: #6366F1;
+  --info-hover: #4F46E5;
+  --surface-muted: #F0F0F0;
+  --surface-subtle: #F9F9F9;
+  --primary-rgb: 51, 83, 227;
+  --success-rgb: 16, 185, 129;
+  --warning-rgb: 245, 158, 11;
+  --destructive-rgb: 239, 68, 68;
+  --info-rgb: 99, 102, 241;
   --radius: 0.5rem;
+}
+
+.dark {
+  --background: #0F1115;
+  --foreground: #E9EDF5;
+  --card: #141925;
+  --card-foreground: #E9EDF5;
+  --popover: #141925;
+  --popover-foreground: #E9EDF5;
+  --primary: #6B84FF;
+  --primary-foreground: #0B1020;
+  --secondary: #233050;
+  --secondary-foreground: #E9EDF5;
+  --muted: #171D2B;
+  --muted-foreground: #A8B3CC;
+  --accent: #4A66F2;
+  --accent-foreground: #FFFFFF;
+  --destructive: #F87171;
+  --destructive-foreground: #1F1111;
+  --success: #34D399;
+  --success-foreground: #06140F;
+  --warning: #FBBF24;
+  --warning-foreground: #1E1504;
+  --border: #2A344B;
+  --input: #2A344B;
+  --ring: #6B84FF;
+  --primary-hover: #4A66F2;
+  --info: #818CF8;
+  --info-hover: #6366F1;
+  --surface-muted: #1D2535;
+  --surface-subtle: #222C40;
+  --primary-rgb: 107, 132, 255;
+  --success-rgb: 52, 211, 153;
+  --warning-rgb: 251, 191, 36;
+  --destructive-rgb: 248, 113, 113;
+  --info-rgb: 129, 140, 248;
 }
 
 /* ── Single merged @theme inline block ───────────────────────── */
@@ -90,8 +137,8 @@ html {
     transition-duration: 150ms;
   }
   body {
-    background-color: #F7F8F9;
-    color: #17181A;
+    background-color: var(--background);
+    color: var(--foreground);
     font-family: 'Inter', sans-serif;
   }
 }

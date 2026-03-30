@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next'
 import { ToastProvider } from '@/components/hire-signal/toast-provider'
 import { CommandPalette } from '@/components/hire-signal/command-palette'
 import { HelpPanel } from '@/components/hire-signal/help-panel'
+import { ThemeProvider } from '@/components/theme-provider'
 import './globals.css'
 
 const inter = Inter({ 
@@ -29,13 +30,15 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <body className="font-sans antialiased">
-        <ToastProvider>
-          {children}
-          <CommandPalette />
-          <HelpPanel />
-        </ToastProvider>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          <ToastProvider>
+            {children}
+            <CommandPalette />
+            <HelpPanel />
+          </ToastProvider>
+        </ThemeProvider>
         <Analytics />
       </body>
     </html>

@@ -370,7 +370,7 @@ const ExpandableCard = React.forwardRef<HTMLDivElement, ExpandableCardProps>(
         onHoverEnd={handleHoverEnd}
         {...(restProps as any)}
       >
-        <div className="w-full h-full overflow-hidden bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col items-stretch">
+        <div className="w-full h-full overflow-hidden bg-card text-card-foreground rounded-2xl border border-border shadow-sm flex flex-col items-stretch">
           <div className="flex flex-col flex-1 w-full relative">
             {children}
           </div>

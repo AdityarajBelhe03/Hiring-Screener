@@ -17,10 +17,10 @@ const SIZE_CONFIG = {
 } as const
 
 function getScoreColor(score: number): string {
-  if (score >= 80) return '#10B981'
-  if (score >= 60) return '#3353E3'
-  if (score >= 40) return '#F59E0B'
-  return '#EF4444'
+  if (score >= 80) return 'var(--success)'
+  if (score >= 60) return 'var(--primary)'
+  if (score >= 40) return 'var(--warning)'
+  return 'var(--destructive)'
 }
 
 export function ScoreDisplay({ score, size = 'md', showLabel = true, className }: ScoreDisplayProps) {
@@ -53,7 +53,7 @@ export function ScoreDisplay({ score, size = 'md', showLabel = true, className }
           cy={config.px / 2}
           r={radius}
           fill="none"
-          stroke="#F7F8F9"
+          stroke="var(--muted)"
           strokeWidth={config.strokeWidth}
         />
         <circle
@@ -76,14 +76,14 @@ export function ScoreDisplay({ score, size = 'md', showLabel = true, className }
       {/* Center text */}
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span
-          className="font-bold text-[#17181A] leading-none"
+          className="font-bold text-foreground leading-none"
           style={{ fontSize: config.scoreFontSize }}
         >
           {clampedScore}
         </span>
         {showLabel && (
           <span
-            className="text-[#A6A7A8] leading-none mt-0.5"
+            className="text-muted-foreground leading-none mt-0.5"
             style={{ fontSize: config.labelFontSize }}
           >
             /100

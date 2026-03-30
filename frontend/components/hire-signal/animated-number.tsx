@@ -44,8 +44,8 @@ export function AnimatedNumber({ value, duration = 600, className = '', suffix =
 
   return (
     <span ref={ref} className={className}>
-      <span className="font-bold text-[#17181A]">{displayValue}</span>
-      {suffix && <span className="font-medium text-[#606163]">{suffix}</span>}
+      <span className="font-bold text-foreground">{displayValue}</span>
+      {suffix && <span className="font-medium text-muted-foreground">{suffix}</span>}
     </span>
   )
 }

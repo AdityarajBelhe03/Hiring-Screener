@@ -302,15 +302,15 @@ function CandidateCard({
       style={{ x: translate }}
       whileHover={{ y: -8, scale: 1.02 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-      className="w-[280px] shrink-0 bg-white rounded-2xl p-5 border border-gray-100 shadow-lg cursor-default"
+      className="w-[280px] shrink-0 bg-card text-card-foreground rounded-2xl p-5 border border-border shadow-lg cursor-default"
     >
       {/* Header row */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-3">
           <Avatar name={candidate.name} color={candidate.color} />
           <div>
-            <p className="text-sm font-semibold text-[#17181A] leading-tight">{candidate.name}</p>
-            <p className="text-[11px] text-[#A6A7A8]">{candidate.role}</p>
+            <p className="text-sm font-semibold text-foreground leading-tight">{candidate.name}</p>
+            <p className="text-[11px] text-muted-foreground">{candidate.role}</p>
           </div>
         </div>
         <RecommendationBadge recommendation={candidate.recommendation} />
@@ -326,12 +326,12 @@ function CandidateCard({
           ].map(({ label, val }) => (
             <div key={label}>
               <div className="flex justify-between text-[10px] mb-0.5">
-                <span className="text-[#606163]">{label}</span>
-                <span className="font-medium text-[#17181A]">{val}</span>
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-medium text-foreground">{val}</span>
               </div>
-              <div className="h-1 bg-[#F7F8F9] rounded-full overflow-hidden">
+              <div className="h-1 bg-background rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#3353E3] rounded-full"
+                  className="h-full bg-primary rounded-full"
                   style={{ width: `${val}%` }}
                 />
               </div>
@@ -350,11 +350,11 @@ function CandidateCard({
       {/* Insight */}
       <div className="flex items-start gap-1.5">
         {candidate.insightType === 'good' ? (
-          <Lightbulb size={12} className="text-[#10B981] mt-0.5 shrink-0" />
+          <Lightbulb size={12} className="text-success mt-0.5 shrink-0" />
         ) : (
-          <AlertTriangle size={12} className="text-[#F59E0B] mt-0.5 shrink-0" />
+          <AlertTriangle size={12} className="text-warning mt-0.5 shrink-0" />
         )}
-        <span className="text-[11px] text-[#606163] leading-tight">{candidate.insight}</span>
+        <span className="text-[11px] text-muted-foreground leading-tight">{candidate.insight}</span>
       </div>
     </motion.div>
   )

@@ -33,21 +33,45 @@ import {
 import NeumorphButton from "@/components/ui/neumorph-button"
 
 const colors = {
-  primaryBlue: '#3353E3',
-  darkBlue: '#2842C8',
-  nearBlack: '#17181A',
-  lightGray: '#F7F8F9',
-  mediumGray: '#A6A7A8',
-  darkGray: '#606163',
-  periwinkle: '#AEBFE0',
-  successGreen: '#10B981',
-  successDark: '#059669',
-  warningAmber: '#F59E0B',
-  warningDark: '#D97706',
-  dangerRed: '#EF4444',
-  dangerDark: '#DC2626',
-  infoIndigo: '#6366F1',
-  white: '#FFFFFF',
+  primaryBlue: 'var(--primary)',
+  darkBlue: 'var(--primary-hover)',
+  nearBlack: 'var(--foreground)',
+  lightGray: 'var(--background)',
+  mediumGray: 'var(--muted-foreground)',
+  darkGray: 'var(--muted-foreground)',
+  periwinkle: 'var(--secondary)',
+  successGreen: 'var(--success)',
+  successDark: 'var(--success)',
+  warningAmber: 'var(--warning)',
+  warningDark: 'var(--warning)',
+  dangerRed: 'var(--destructive)',
+  dangerDark: 'var(--destructive)',
+  infoIndigo: 'var(--info)',
+  infoHover: 'var(--info-hover)',
+  white: 'var(--card)',
+  border: 'var(--border)',
+  surfaceMuted: 'var(--surface-muted)',
+  surfaceSubtle: 'var(--surface-subtle)',
+}
+
+const tinted = {
+  primary10: 'rgba(var(--primary-rgb), 0.10)',
+  primary08: 'rgba(var(--primary-rgb), 0.08)',
+  primary15: 'rgba(var(--primary-rgb), 0.15)',
+  primary20: 'rgba(var(--primary-rgb), 0.20)',
+  success10: 'rgba(var(--success-rgb), 0.10)',
+  success15: 'rgba(var(--success-rgb), 0.15)',
+  success20: 'rgba(var(--success-rgb), 0.20)',
+  success25: 'rgba(var(--success-rgb), 0.25)',
+  warning10: 'rgba(var(--warning-rgb), 0.10)',
+  warning15: 'rgba(var(--warning-rgb), 0.15)',
+  warning20: 'rgba(var(--warning-rgb), 0.20)',
+  warning25: 'rgba(var(--warning-rgb), 0.25)',
+  danger10: 'rgba(var(--destructive-rgb), 0.10)',
+  danger20: 'rgba(var(--destructive-rgb), 0.20)',
+  danger25: 'rgba(var(--destructive-rgb), 0.25)',
+  info10: 'rgba(var(--info-rgb), 0.10)',
+  info20: 'rgba(var(--info-rgb), 0.20)',
 }
 
 export default function HireSignalDashboard() {
@@ -115,7 +139,7 @@ export default function HireSignalDashboard() {
         value: totalActiveRoles,
         trend: `+${totalActiveRoles > 0 ? 1 : 0} this month`,
         iconColor: colors.primaryBlue,
-        bgColor: '#3353E3',
+        bgColor: colors.primaryBlue,
       },
       {
         id: 2,
@@ -124,7 +148,7 @@ export default function HireSignalDashboard() {
         value: totalCandidates,
         trend: '+8 this week',
         iconColor: colors.infoIndigo,
-        bgColor: '#6366F1',
+        bgColor: colors.infoIndigo,
       },
       {
         id: 3,
@@ -133,7 +157,7 @@ export default function HireSignalDashboard() {
         value: shortlistedCount,
         trend: '+3 today',
         iconColor: colors.successGreen,
-        bgColor: '#10B981',
+        bgColor: colors.successGreen,
       },
       {
         id: 4,
@@ -143,7 +167,7 @@ export default function HireSignalDashboard() {
         suffix: '/100',
         trend: '+4pts',
         iconColor: colors.warningAmber,
-        bgColor: '#F59E0B',
+        bgColor: colors.warningAmber,
       },
     ]
   }, [jobs])
@@ -161,7 +185,7 @@ export default function HireSignalDashboard() {
     if (job.prioritise > 0 && job.prioritise >= job.consider) return colors.successGreen
     if (job.consider > 0) return colors.warningAmber
     if (job.probe > 0) return colors.dangerRed
-    return '#E5E7EB'
+    return colors.border
   }
 
   const TopCandidatesList = ({ jobId, totalCandidates }: { jobId: string, totalCandidates: number }) => {
@@ -201,7 +225,7 @@ export default function HireSignalDashboard() {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {[1, 2, 3].map((i) => (
-            <div key={i} style={{ height: '28px', backgroundColor: '#F9F9F9', borderRadius: '4px', animation: 'pulse 2s infinite' }} />
+            <div key={i} style={{ height: '28px', backgroundColor: colors.surfaceSubtle, borderRadius: '4px', animation: 'pulse 2s infinite' }} />
           ))}
         </div>
       )
@@ -215,7 +239,7 @@ export default function HireSignalDashboard() {
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '6px 0',
-            borderBottom: idx < candidates.length - 1 ? '1px solid #F9F9F9' : 'none',
+            borderBottom: idx < candidates.length - 1 ? `1px solid ${colors.surfaceSubtle}` : 'none',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '11px', color: colors.mediumGray, fontWeight: 600 }}>#{c.rank}</span>
@@ -223,9 +247,9 @@ export default function HireSignalDashboard() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div style={{
-                backgroundColor: c.rec === 'Prioritise' ? `${colors.successGreen}15` : `${colors.warningAmber}15`,
+                backgroundColor: c.rec === 'Prioritise' ? tinted.success15 : tinted.warning15,
                 color: c.rec === 'Prioritise' ? colors.successDark : colors.warningDark,
-                border: c.rec === 'Prioritise' ? `1px solid ${colors.successGreen}25` : `1px solid ${colors.warningAmber}25`,
+                border: c.rec === 'Prioritise' ? `1px solid ${tinted.success25}` : `1px solid ${tinted.warning25}`,
                 padding: '2px 8px',
                 borderRadius: '20px',
                 fontSize: '11px',
@@ -271,7 +295,7 @@ export default function HireSignalDashboard() {
                 {!loading && (
                   <div
                     style={{
-                      backgroundColor: 'rgba(51, 83, 227, 0.1)',
+                      backgroundColor: tinted.primary10,
                       color: colors.primaryBlue,
                       padding: '4px 12px',
                       borderRadius: '20px',
@@ -299,7 +323,7 @@ export default function HireSignalDashboard() {
                   transition: 'all 200ms',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = 'rgba(51, 83, 227, 0.05)'
+                  e.currentTarget.style.backgroundColor = 'rgba(var(--primary-rgb), 0.05)'
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.backgroundColor = 'transparent'
@@ -311,7 +335,7 @@ export default function HireSignalDashboard() {
                 href="/jobs/new"
                 style={{
                   backgroundColor: colors.primaryBlue,
-                  color: colors.white,
+                  color: 'var(--primary-foreground)',
                   padding: '8px 16px',
                   borderRadius: '8px',
                   fontSize: '14px',
@@ -355,7 +379,7 @@ export default function HireSignalDashboard() {
                     backgroundColor: colors.white,
                     borderRadius: '16px',
                     padding: '24px',
-                    border: '1px solid #F0F0F0',
+                    border: `1px solid ${colors.border}`,
                     height: '160px',
                     animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                   }}
@@ -371,7 +395,7 @@ export default function HireSignalDashboard() {
                       backgroundColor: colors.white,
                       borderRadius: '16px',
                       padding: '24px',
-                      border: '1px solid #F0F0F0',
+                      border: `1px solid ${colors.border}`,
                       boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)',
                     }}
                   >
@@ -382,7 +406,7 @@ export default function HireSignalDashboard() {
                           width: '40px',
                           height: '40px',
                           borderRadius: '50%',
-                          backgroundColor: `${card.bgColor}20`,
+                          backgroundColor: card.id === 1 ? tinted.primary20 : card.id === 2 ? tinted.info20 : card.id === 3 ? tinted.success20 : tinted.warning20,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -392,7 +416,7 @@ export default function HireSignalDashboard() {
                       </div>
                       <div
                         style={{
-                          backgroundColor: `${colors.successGreen}20`,
+                          backgroundColor: tinted.success20,
                           color: colors.successDark,
                           padding: '4px 8px',
                           borderRadius: '12px',
@@ -474,7 +498,7 @@ export default function HireSignalDashboard() {
                         backgroundColor: colors.white,
                         borderRadius: '16px',
                         height: '340px',
-                        border: '1px solid #F0F0F0',
+                        border: `1px solid ${colors.border}`,
                         animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                       }}
                     />
@@ -495,10 +519,10 @@ export default function HireSignalDashboard() {
                             hoverToExpand={false}
                             className="w-full"
                             style={{
-                              backgroundColor: '#FFFFFF',
+                              backgroundColor: colors.white,
                               borderRadius: '16px',
-                              border: '1px solid #F0F0F0',
-                              boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.4)',
+                              border: `1px solid ${colors.border}`,
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.18), 0 1px 2px rgba(0,0,0,0.10)',
                               overflow: 'hidden',
                               cursor: 'pointer',
                             }}
@@ -546,7 +570,7 @@ export default function HireSignalDashboard() {
                                 {job.status === 'processing' && (
                                   <div
                                     style={{
-                                      backgroundColor: 'rgba(51, 83, 227, 0.1)',
+                                      backgroundColor: tinted.primary10,
                                       color: colors.primaryBlue,
                                       padding: '4px 8px',
                                       borderRadius: '6px',
@@ -572,7 +596,7 @@ export default function HireSignalDashboard() {
                                 {job.status === 'complete' && (
                                   <div
                                     style={{
-                                      backgroundColor: `${colors.successGreen}20`,
+                                      backgroundColor: tinted.success20,
                                       color: colors.successDark,
                                       padding: '4px 8px',
                                       borderRadius: '6px',
@@ -603,7 +627,7 @@ export default function HireSignalDashboard() {
                                 {/* ALWAYS VISIBLE */}
                                 <div>
                                   {/* Divider */}
-                                  <div style={{ borderTop: '1px solid #F0F0F0', margin: '0 0 12px 0' }} />
+                                  <div style={{ borderTop: `1px solid ${colors.border}`, margin: '0 0 12px 0' }} />
 
                                   {/* Metric Pills */}
                                   <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
@@ -614,8 +638,8 @@ export default function HireSignalDashboard() {
                                         borderRadius: '12px',
                                         padding: '10px',
                                         textAlign: 'center',
-                                        border: `1px solid ${colors.successGreen}33`,
-                                        backgroundColor: `${colors.successGreen}10`,
+                                        border: `1px solid ${tinted.success25}`,
+                                        backgroundColor: tinted.success10,
                                       }}
                                     >
                                       <div style={{ fontSize: '20px', fontWeight: 700, color: colors.successDark }}>{job.prioritise}</div>
@@ -640,8 +664,8 @@ export default function HireSignalDashboard() {
                                         borderRadius: '12px',
                                         padding: '10px',
                                         textAlign: 'center',
-                                        border: `1px solid ${colors.warningAmber}33`,
-                                        backgroundColor: `${colors.warningAmber}10`,
+                                        border: `1px solid ${tinted.warning25}`,
+                                        backgroundColor: tinted.warning10,
                                       }}
                                     >
                                       <div style={{ fontSize: '20px', fontWeight: 700, color: colors.warningDark }}>{job.consider}</div>
@@ -666,8 +690,8 @@ export default function HireSignalDashboard() {
                                         borderRadius: '12px',
                                         padding: '10px',
                                         textAlign: 'center',
-                                        border: `1px solid ${colors.dangerRed}33`,
-                                        backgroundColor: `${colors.dangerRed}10`,
+                                        border: `1px solid ${tinted.danger25}`,
+                                        backgroundColor: tinted.danger10,
                                       }}
                                     >
                                       <div style={{ fontSize: '20px', fontWeight: 700, color: colors.dangerDark }}>{job.probe}</div>
@@ -705,7 +729,7 @@ export default function HireSignalDashboard() {
                                 {/* EXPANDED ONLY content wrapped in ExpandableContent */}
                                 <ExpandableContent preset="blur-md">
                                   {/* Divider */}
-                                  <div style={{ borderTop: '1px solid #F0F0F0', margin: '12px 0' }} />
+                                  <div style={{ borderTop: `1px solid ${colors.border}`, margin: '12px 0' }} />
 
                                   {/* Top Candidates section */}
                                   <div style={{ marginBottom: '12px' }}>
@@ -738,9 +762,9 @@ export default function HireSignalDashboard() {
                                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', overflow: 'visible' }}>
                                         {((job.extracted_criteria as any)?.criteria || []).map((c: any, idx: number) => (
                                           <div key={idx} style={{
-                                            backgroundColor: 'rgba(51, 83, 227, 0.08)',
+                                            backgroundColor: tinted.primary08,
                                             color: colors.primaryBlue,
-                                            border: '1px solid rgba(51, 83, 227, 0.15)',
+                                            border: `1px solid ${tinted.primary15}`,
                                             padding: '3px 10px',
                                             borderRadius: '20px',
                                             fontSize: '11px',
@@ -757,7 +781,7 @@ export default function HireSignalDashboard() {
                               </ExpandableCardContent>
 
                               {/* Divider for footer actions */}
-                              <div style={{ borderTop: '1px solid #F0F0F0', margin: '12px 0' }} />
+                              <div style={{ borderTop: `1px solid ${colors.border}`, margin: '12px 0' }} />
 
                               {/* Bottom Row Actions (Always visible) */}
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -767,8 +791,8 @@ export default function HireSignalDashboard() {
                                     router.push(`/jobs/${job.id}/pipeline`)
                                   }}
                                   style={{
-                                    backgroundColor: '#6366F1',
-                                    color: '#FFFFFF',
+                                    backgroundColor: colors.infoIndigo,
+                                    color: 'var(--primary-foreground)',
                                     padding: '6px 14px',
                                     borderRadius: '8px',
                                     fontSize: '12px',
@@ -781,11 +805,11 @@ export default function HireSignalDashboard() {
                                     transition: 'all 200ms',
                                   }}
                                   onMouseEnter={(e) => {
-                                    e.currentTarget.style.backgroundColor = '#4F46E5'
+                                    e.currentTarget.style.backgroundColor = colors.infoHover
                                     e.currentTarget.style.transform = 'scale(0.98)'
                                   }}
                                   onMouseLeave={(e) => {
-                                    e.currentTarget.style.backgroundColor = '#6366F1'
+                                    e.currentTarget.style.backgroundColor = colors.infoIndigo
                                     e.currentTarget.style.transform = 'scale(1)'
                                   }}
                                 >
@@ -821,7 +845,7 @@ export default function HireSignalDashboard() {
                 style={{
                   backgroundColor: colors.white,
                   borderRadius: '16px',
-                  border: '1px solid #F0F0F0',
+                  border: `1px solid ${colors.border}`,
                   boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)',
                   padding: '16px',
                 }}
@@ -873,7 +897,7 @@ export default function HireSignalDashboard() {
                 style={{
                   backgroundColor: colors.white,
                   borderRadius: '16px',
-                  border: '1px solid #F0F0F0',
+                  border: `1px solid ${colors.border}`,
                   boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)',
                   padding: '16px',
                 }}
@@ -881,10 +905,10 @@ export default function HireSignalDashboard() {
                 <h4 style={{ fontSize: '14px', fontWeight: 600, color: colors.nearBlack, marginBottom: '12px' }}>Quick Actions</h4>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   {[
-                    { icon: Upload, label: 'Upload Resume', color: colors.primaryBlue, href: null },
-                    { icon: Plus, label: 'New Job', color: colors.successGreen, href: '/jobs/new' },
-                    { icon: Bookmark, label: 'View Shortlist', color: colors.infoIndigo, href: '/dashboard' },
-                    { icon: Settings, label: 'Settings', color: colors.darkGray, href: '/settings' },
+                    { icon: Upload, label: 'Upload Resume', color: colors.primaryBlue, baseBg: tinted.primary10, hoverBg: tinted.primary20, href: null },
+                    { icon: Plus, label: 'New Job', color: colors.successGreen, baseBg: tinted.success10, hoverBg: tinted.success20, href: '/jobs/new' },
+                    { icon: Bookmark, label: 'View Shortlist', color: colors.infoIndigo, baseBg: tinted.info10, hoverBg: tinted.info20, href: '/dashboard' },
+                    { icon: Settings, label: 'Settings', color: colors.darkGray, baseBg: 'rgba(var(--info-rgb), 0.07)', hoverBg: 'rgba(var(--info-rgb), 0.14)', href: '/settings' },
                   ].map((action, idx) => {
                     const Icon = action.icon
                     const content = (
@@ -896,7 +920,7 @@ export default function HireSignalDashboard() {
                           flexDirection: 'column',
                           alignItems: 'center',
                           gap: '6px',
-                          backgroundColor: `${action.color}10`,
+                          backgroundColor: action.baseBg,
                           cursor: 'pointer',
                           transition: 'all 200ms',
                           width: '100%',
@@ -904,11 +928,11 @@ export default function HireSignalDashboard() {
                         }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.transform = 'scale(1.02)'
-                          e.currentTarget.style.backgroundColor = `${action.color}20`
+                          e.currentTarget.style.backgroundColor = action.hoverBg
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.transform = 'scale(1)'
-                          e.currentTarget.style.backgroundColor = `${action.color}10`
+                          e.currentTarget.style.backgroundColor = action.baseBg
                         }}
                       >
                         <div
@@ -949,7 +973,7 @@ export default function HireSignalDashboard() {
                 style={{
                   backgroundColor: colors.white,
                   borderRadius: '16px',
-                  border: '1px solid #F0F0F0',
+                  border: `1px solid ${colors.border}`,
                   boxShadow: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)',
                   padding: '16px',
                 }}
@@ -970,7 +994,7 @@ export default function HireSignalDashboard() {
                         style={{
                           height: '6px',
                           borderRadius: '9999px',
-                          backgroundColor: '#F0F0F0',
+                          backgroundColor: colors.surfaceMuted,
                           overflow: 'hidden',
                         }}
                       >

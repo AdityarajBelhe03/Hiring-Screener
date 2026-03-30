@@ -34,34 +34,34 @@ import type {
 /* ─── helpers ───────────────────────────────────────────────── */
 
 function pctColor(score: number): string {
-  if (score >= 70) return '#10B981'
-  if (score >= 50) return '#F59E0B'
-  return '#EF4444'
+  if (score >= 70) return 'var(--success)'
+  if (score >= 50) return 'var(--warning)'
+  return 'var(--destructive)'
 }
 
 function statusIndicator(state: string): { dot: string; label: string } {
   const s = state.toUpperCase()
-  if (s === 'CONFIRMED') return { dot: 'bg-[#10B981]', label: 'Found in GitHub' }
-  if (s === 'CONTRADICTED') return { dot: 'bg-[#EF4444]', label: 'Contradicted by GitHub' }
-  if (s === 'NEUTRAL') return { dot: 'bg-[#A6A7A8]', label: 'Not clearly found in resume' }
-  if (s === 'UNVERIFIABLE') return { dot: 'bg-[#A6A7A8]', label: 'No GitHub provided' }
-  if (s.startsWith('SELF_REPORTED')) return { dot: 'bg-[#3353E3]', label: 'Found in resume' }
-  return { dot: 'bg-[#A6A7A8]', label: 'Weak or indirect match only' }
+  if (s === 'CONFIRMED') return { dot: 'bg-success', label: 'Found in GitHub' }
+  if (s === 'CONTRADICTED') return { dot: 'bg-destructive', label: 'Contradicted by GitHub' }
+  if (s === 'NEUTRAL') return { dot: 'bg-muted-foreground', label: 'Not clearly found in resume' }
+  if (s === 'UNVERIFIABLE') return { dot: 'bg-muted-foreground', label: 'No GitHub provided' }
+  if (s.startsWith('SELF_REPORTED')) return { dot: 'bg-primary', label: 'Found in resume' }
+  return { dot: 'bg-muted-foreground', label: 'Weak or indirect match only' }
 }
 
 function directionIcon(dir: string | undefined) {
   const d = (dir || '').toLowerCase()
-  if (d.includes('upward') || d.includes('toward')) return <ArrowUpRight size={14} className="text-[#10B981]" />
-  if (d.includes('away') || d.includes('downward')) return <ArrowDownRight size={14} className="text-[#EF4444]" />
-  return <ArrowRight size={14} className="text-[#606163]" />
+  if (d.includes('upward') || d.includes('toward')) return <ArrowUpRight size={14} className="text-success" />
+  if (d.includes('away') || d.includes('downward')) return <ArrowDownRight size={14} className="text-destructive" />
+  return <ArrowRight size={14} className="text-muted-foreground" />
 }
 
 function riskColor(risk: string | undefined): string {
   const r = (risk || '').toLowerCase()
-  if (r === 'well-matched') return 'bg-[#10B981]/10 text-[#059669]'
-  if (r === 'overqualified') return 'bg-[#F59E0B]/10 text-[#D97706]'
-  if (r === 'underqualified') return 'bg-[#EF4444]/10 text-[#DC2626]'
-  return 'bg-[#F7F8F9] text-[#606163]'
+  if (r === 'well-matched') return 'bg-success/10 text-success'
+  if (r === 'overqualified') return 'bg-warning/10 text-warning'
+  if (r === 'underqualified') return 'bg-destructive/10 text-destructive'
+  return 'bg-background text-muted-foreground'
 }
 
 function toScore(val: number | undefined | null): number {
@@ -207,7 +207,7 @@ function StickyVerdictBar({ score, recommendation, confirmedSkills, standoutSign
   const color = pctColor(score)
 
   return (
-    <div className="sticky top-16 z-30 bg-white/95 backdrop-blur border-b border-gray-100 -mx-4 px-4">
+    <div className="sticky top-16 z-30 bg-card/95 backdrop-blur border-b border-border -mx-4 px-4">
       <div className="flex items-center gap-4 h-14 max-w-[1200px] mx-auto">
         {/* Score */}
         <span className="text-sm font-semibold shrink-0" style={{ color }}>
@@ -221,7 +221,7 @@ function StickyVerdictBar({ score, recommendation, confirmedSkills, standoutSign
         {confirmedSkills.length > 0 && (
           <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             {confirmedSkills.map((skill) => (
-              <span key={skill} className="bg-[#F7F8F9] text-[#606163] text-xs px-2 py-0.5 rounded">
+              <span key={skill} className="bg-background text-muted-foreground text-xs px-2 py-0.5 rounded">
                 {skill}
               </span>
             ))}
@@ -230,13 +230,13 @@ function StickyVerdictBar({ score, recommendation, confirmedSkills, standoutSign
 
         {/* Standout signal */}
         {standoutSignal && (
-          <p className="text-xs text-[#606163] truncate min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground truncate min-w-0 flex-1">
             {standoutSignal}
           </p>
         )}
 
         {/* Scoring path chip */}
-        <span className="bg-[#F7F8F9] text-[#A6A7A8] text-xs px-2 py-0.5 rounded shrink-0">
+        <span className="bg-background text-muted-foreground text-xs px-2 py-0.5 rounded shrink-0">
           {isGithubPath ? 'GitHub + Resume' : 'Resume Only'}
         </span>
       </div>
@@ -257,22 +257,22 @@ function AIInsightsSection({ standoutSignals, concerns }: {
   if (!hasStandouts && !hasConcerns) return null
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
-      <h2 className="text-base font-semibold text-[#17181A] mb-4">AI Insights</h2>
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
+      <h2 className="text-base font-semibold text-foreground mb-4">AI Insights</h2>
 
       {/* Standout Signals */}
       {hasStandouts && (
         <div className={hasConcerns ? 'mb-6' : ''}>
-          <div className="flex items-center gap-2 border-b border-gray-100 pb-2 mb-3">
-            <Lightbulb size={14} className="text-[#10B981]" />
-            <span className="text-xs font-bold uppercase tracking-widest text-[#10B981]">
+          <div className="flex items-center gap-2 border-b border-border pb-2 mb-3">
+            <Lightbulb size={14} className="text-success" />
+            <span className="text-xs font-bold uppercase tracking-widest text-success">
               Standout Signals
             </span>
           </div>
           <div className="space-y-2">
             {standoutSignals.map((signal, idx) => (
-              <div key={idx} className="bg-[#F7F8F9] rounded-xl px-4 py-3">
-                <p className="text-sm text-[#17181A] font-medium">{signal}</p>
+              <div key={idx} className="bg-background rounded-xl px-4 py-3">
+                <p className="text-sm text-foreground font-medium">{signal}</p>
               </div>
             ))}
           </div>
@@ -282,9 +282,9 @@ function AIInsightsSection({ standoutSignals, concerns }: {
       {/* Concerns */}
       {hasConcerns && (
         <div>
-          <div className="flex items-center gap-2 border-b border-gray-100 pb-2 mb-3">
-            <AlertTriangle size={14} className="text-[#F59E0B]" />
-            <span className="text-xs font-bold uppercase tracking-widest text-[#F59E0B]">
+          <div className="flex items-center gap-2 border-b border-border pb-2 mb-3">
+            <AlertTriangle size={14} className="text-warning" />
+            <span className="text-xs font-bold uppercase tracking-widest text-warning">
               Concerns
             </span>
           </div>
@@ -296,11 +296,11 @@ function AIInsightsSection({ standoutSignals, concerns }: {
                   key={idx}
                   className={
                     isHigh
-                      ? 'bg-[#FFF5F5] rounded-xl px-4 py-3 border border-[#EF4444]/15'
-                      : 'bg-[#FFF9F0] rounded-xl px-4 py-3 border border-[#F59E0B]/15'
+                      ? 'bg-destructive/10 rounded-xl px-4 py-3 border border-destructive/15'
+                      : 'bg-warning/10 rounded-xl px-4 py-3 border border-warning/15'
                   }
                 >
-                  <p className="text-sm text-[#17181A] font-medium">{concern.text}</p>
+                  <p className="text-sm text-foreground font-medium">{concern.text}</p>
                 </div>
               )
             })}
@@ -336,19 +336,19 @@ function ScoreAnatomySection({ finalScore, technicalScore, metaScore, hrContribu
   const githubBonusPoints = isGithubPath ? Math.max(0, finalScore - techPoints - metaPoints - hrPoints) : 0
 
   const components = [
-    { label: 'Technical', weight: techWeight, points: techPoints, color: '#3353E3' },
-    { label: 'Meta', weight: metaWeight, points: metaPoints, color: '#8B5CF6' },
-    { label: 'HR Factor', weight: hrWeight, points: hrPoints, color: '#F59E0B' },
-    ...(isGithubPath ? [{ label: 'GitHub bonus', weight: githubBonusWeight, points: githubBonusPoints, color: '#10B981' }] : []),
+    { label: 'Technical', weight: techWeight, points: techPoints, color: 'var(--primary)' },
+    { label: 'Meta', weight: metaWeight, points: metaPoints, color: 'var(--accent)' },
+    { label: 'HR Factor', weight: hrWeight, points: hrPoints, color: 'var(--warning)' },
+    ...(isGithubPath ? [{ label: 'GitHub bonus', weight: githubBonusWeight, points: githubBonusPoints, color: 'var(--success)' }] : []),
   ]
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
       <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-base font-semibold text-[#17181A]">Score Anatomy</h2>
+        <h2 className="text-base font-semibold text-foreground">Score Anatomy</h2>
         <span className="text-4xl font-bold" style={{ color }}>{finalScore}</span>
       </div>
-      <p className="text-xs text-[#A6A7A8] mb-5">
+      <p className="text-xs text-muted-foreground mb-5">
         {isGithubPath ? 'GitHub + Resume path' : 'Resume Only path'}
       </p>
 
@@ -356,14 +356,14 @@ function ScoreAnatomySection({ finalScore, technicalScore, metaScore, hrContribu
         {components.map((comp) => (
           <div key={comp.label}>
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs font-medium text-[#A6A7A8]">{comp.label}</span>
-              <span className="text-xs text-[#606163]">
-                <span className="font-medium text-[#A6A7A8]">{comp.weight}%</span>
+              <span className="text-xs font-medium text-muted-foreground">{comp.label}</span>
+              <span className="text-xs text-muted-foreground">
+                <span className="font-medium text-muted-foreground">{comp.weight}%</span>
                 {' '}
-                <span className="font-semibold text-[#17181A]">{comp.points}pts</span>
+                <span className="font-semibold text-foreground">{comp.points}pts</span>
               </span>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#F7F8F9] overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-background overflow-hidden">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -379,12 +379,12 @@ function ScoreAnatomySection({ finalScore, technicalScore, metaScore, hrContribu
       {/* Formula toggle */}
       {scoringNote && (
         <Collapsible open={showFormula} onOpenChange={setShowFormula}>
-          <CollapsibleTrigger className="mt-4 text-xs text-[#3353E3] hover:underline flex items-center gap-1 cursor-pointer">
+          <CollapsibleTrigger className="mt-4 text-xs text-primary hover:underline flex items-center gap-1 cursor-pointer">
             {showFormula ? 'Hide calculation' : 'How this score was calculated'}
             {showFormula ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
           </CollapsibleTrigger>
           <AnimatedHeight isOpen={showFormula}>
-            <div className="bg-[#F7F8F9] rounded-lg p-3 mt-2 font-mono text-xs text-[#A6A7A8] whitespace-pre-wrap">
+            <div className="bg-background rounded-lg p-3 mt-2 font-mono text-xs text-muted-foreground whitespace-pre-wrap">
               {scoringNote}
             </div>
           </AnimatedHeight>
@@ -407,14 +407,14 @@ function TechnicalCriteriaSection({ criteria, weight }: { criteria: TechnicalCri
   const weak = scored.filter((c) => c._score < 40)
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-semibold text-[#17181A]">Technical Criteria</h2>
-        <span className="text-xs text-[#A6A7A8]">{weight}% of final score</span>
+        <h2 className="text-base font-semibold text-foreground">Technical Criteria</h2>
+        <span className="text-xs text-muted-foreground">{weight}% of final score</span>
       </div>
 
       {criteria.length === 0 && (
-        <p className="text-sm text-[#A6A7A8] text-center py-6">No technical criteria data available.</p>
+        <p className="text-sm text-muted-foreground text-center py-6">No technical criteria data available.</p>
       )}
 
       {useGroups ? (
@@ -443,7 +443,7 @@ function TechnicalCriteriaSection({ criteria, weight }: { criteria: TechnicalCri
 function CriteriaGroup({ label, criteria }: { label: string; criteria: (TechnicalCriterionScore & { _score: number })[] }) {
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8] border-b border-gray-100 pb-2 mb-3">
+      <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground border-b border-border pb-2 mb-3">
         {label}
       </p>
       <div className="space-y-1">
@@ -467,46 +467,46 @@ function TechCriterionCard({ criterion }: { criterion: TechnicalCriterionScore &
     : null
 
   return (
-    <div className="border-b border-gray-50 last:border-0 py-4">
+    <div className="border-b border-border last:border-0 py-4">
       {/* Header: name + score */}
       <div className="flex items-start justify-between gap-4">
-        <h3 className="text-base font-semibold text-[#17181A]">{criterion.criterion}</h3>
+        <h3 className="text-base font-semibold text-foreground">{criterion.criterion}</h3>
         <span className="text-lg font-bold shrink-0" style={{ color }}>{score}/100</span>
       </div>
 
       {/* Score bar */}
-      <div className="w-full h-2 rounded-full bg-[#F7F8F9] overflow-hidden mt-2">
+      <div className="w-full h-2 rounded-full bg-background overflow-hidden mt-2">
         <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
       </div>
 
       {/* Status */}
       <div className="flex items-center gap-2 mt-3">
         <span className={`w-2 h-2 rounded-full ${st.dot} shrink-0`} />
-        <span className="text-sm text-[#606163]">{st.label}</span>
+        <span className="text-sm text-muted-foreground">{st.label}</span>
       </div>
 
       {/* Evidence explanation */}
       {explanation && (
-        <p className="text-sm text-[#606163] leading-relaxed mt-2">{explanation}</p>
+        <p className="text-sm text-muted-foreground leading-relaxed mt-2">{explanation}</p>
       )}
 
       {/* Evidence tags */}
       {criterion.key_evidence && criterion.key_evidence.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2">
           {criterion.key_evidence.map((ev, i) => (
-            <span key={i} className="bg-[#F7F8F9] text-[#606163] text-xs px-2 py-0.5 rounded">{ev}</span>
+            <span key={i} className="bg-background text-muted-foreground text-xs px-2 py-0.5 rounded">{ev}</span>
           ))}
         </div>
       )}
 
       {/* Show technical details toggle */}
       <Collapsible open={expanded} onOpenChange={setExpanded}>
-        <CollapsibleTrigger className="mt-2 text-xs text-[#3353E3] hover:underline flex items-center gap-1 cursor-pointer">
+        <CollapsibleTrigger className="mt-2 text-xs text-primary hover:underline flex items-center gap-1 cursor-pointer">
           {expanded ? 'Hide technical details' : 'Show technical details'}
           {expanded ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
         </CollapsibleTrigger>
         <AnimatedHeight isOpen={expanded}>
-          <div className="bg-[#F7F8F9] rounded-lg p-3 mt-2 font-mono text-xs text-[#A6A7A8] space-y-1">
+          <div className="bg-background rounded-lg p-3 mt-2 font-mono text-xs text-muted-foreground space-y-1">
             <p>Scoring internals</p>
             {criterion.base_score != null && <p>Base score: {Math.round(criterion.base_score * 100)}</p>}
             {criterion.depth_multiplier != null && criterion.depth_multiplier !== 1 && (
@@ -537,12 +537,12 @@ function MetaCriteriaSection({ criteria, weight }: { criteria: MetaCriterionScor
   const names = criteria.map((c) => c.criterion).join(' \u00B7 ')
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
       <div className="flex items-center justify-between mb-1">
-        <h2 className="text-base font-semibold text-[#17181A]">Meta Criteria</h2>
-        <span className="text-xs text-[#A6A7A8]">{weight}% of score</span>
+        <h2 className="text-base font-semibold text-foreground">Meta Criteria</h2>
+        <span className="text-xs text-muted-foreground">{weight}% of score</span>
       </div>
-      <p className="text-xs text-[#A6A7A8] mb-4">{names}</p>
+      <p className="text-xs text-muted-foreground mb-4">{names}</p>
 
       {criteria.map((item, idx) => {
         const rawScore = typeof item.adjusted_score === 'number' ? item.adjusted_score : (typeof item.score === 'number' ? item.score : 0)
@@ -551,15 +551,15 @@ function MetaCriteriaSection({ criteria, weight }: { criteria: MetaCriterionScor
         const evidence = (typeof item.evidence === 'string' ? item.evidence : typeof item.reasoning === 'string' ? item.reasoning : '') || 'Assessed from candidate profile.'
 
         return (
-          <div key={`${item.criterion}-${idx}`} className="border-b border-gray-50 last:border-0 py-4">
+          <div key={`${item.criterion}-${idx}`} className="border-b border-border last:border-0 py-4">
             <div className="flex items-start justify-between gap-4">
-              <h3 className="text-sm font-semibold text-[#17181A]">{item.criterion}</h3>
+              <h3 className="text-sm font-semibold text-foreground">{item.criterion}</h3>
               <span className="text-lg font-bold shrink-0" style={{ color }}>{score}/100</span>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#F7F8F9] overflow-hidden mt-2">
+            <div className="w-full h-2 rounded-full bg-background overflow-hidden mt-2">
               <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
             </div>
-            <p className="text-sm text-[#606163] leading-relaxed mt-2">{evidence}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed mt-2">{evidence}</p>
           </div>
         )
       })}
@@ -602,12 +602,12 @@ function InterviewQuestionsSection({ interviewQuestions }: {
   ]
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-semibold text-[#17181A]">Interview Questions</h2>
+        <h2 className="text-base font-semibold text-foreground">Interview Questions</h2>
         <button onClick={handleCopyAll}
-          className="p-2 rounded-lg text-[#606163] hover:text-[#17181A] hover:bg-[#F7F8F9] transition-all flex items-center gap-1.5 text-xs">
-          {copied ? <Check size={14} className="text-[#059669]" /> : <Copy size={14} />}
+          className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background transition-all flex items-center gap-1.5 text-xs">
+          {copied ? <Check size={14} className="text-success" /> : <Copy size={14} />}
           {copied ? 'Copied' : `Copy all ${all.length}`}
         </button>
       </div>
@@ -615,14 +615,14 @@ function InterviewQuestionsSection({ interviewQuestions }: {
       <div className="space-y-6">
         {categories.map((cat) => (
           <div key={cat.key}>
-            <div className="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8]">
+            <div className="flex items-center justify-between border-b border-border pb-2 mb-3">
+              <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 {cat.label}
               </span>
-              <span className="text-xs text-[#A6A7A8]">{cat.items.length} questions</span>
+              <span className="text-xs text-muted-foreground">{cat.items.length} questions</span>
             </div>
             {cat.items.length === 0 ? (
-              <p className="text-sm text-[#A6A7A8] text-center py-2">No questions in this category.</p>
+              <p className="text-sm text-muted-foreground text-center py-2">No questions in this category.</p>
             ) : (
               <div className="space-y-3">
                 {cat.items.map((q, i) => {
@@ -652,35 +652,35 @@ function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
   const [isOpen, setIsOpen] = useState(false)
 
   return (
-    <div className="bg-[#F7F8F9] rounded-xl p-4 border border-gray-100">
+    <div className="bg-background rounded-xl p-4 border border-border">
       <div className="flex items-start justify-between gap-2">
-        <span className="bg-[#3353E3]/10 text-[#3353E3] text-xs font-medium px-2 py-0.5 rounded-full">
+        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-0.5 rounded-full">
           {question.targetClaim}
         </span>
         <button onClick={onCopy}
-          className="shrink-0 p-1.5 rounded-lg text-[#A6A7A8] hover:text-[#17181A] hover:bg-white transition-all" title="Copy question">
-          {copiedQuestion === index ? <Check size={14} className="text-[#059669]" /> : <Copy size={14} />}
+          className="shrink-0 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-card transition-all" title="Copy question">
+          {copiedQuestion === index ? <Check size={14} className="text-success" /> : <Copy size={14} />}
         </button>
       </div>
-      <p className="text-sm font-medium text-[#17181A] mt-2 leading-relaxed">{question.question}</p>
+      <p className="text-sm font-medium text-foreground mt-2 leading-relaxed">{question.question}</p>
 
       {(question.goodAnswer || question.redFlags) && (
         <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-          <CollapsibleTrigger className="mt-2 text-xs text-[#3353E3] hover:underline flex items-center gap-1 cursor-pointer">
+          <CollapsibleTrigger className="mt-2 text-xs text-primary hover:underline flex items-center gap-1 cursor-pointer">
             {isOpen ? 'Hide details' : 'Show details'} {isOpen ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
           </CollapsibleTrigger>
           <AnimatedHeight isOpen={isOpen}>
             <div className="pt-2 space-y-2">
               {question.goodAnswer && (
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8]">What good looks like</p>
-                  <p className="text-xs text-[#606163] mt-1">{question.goodAnswer}</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">What good looks like</p>
+                  <p className="text-xs text-muted-foreground mt-1">{question.goodAnswer}</p>
                 </div>
               )}
               {question.redFlags && (
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8]">Red flags</p>
-                  <p className="text-xs text-[#EF4444] mt-1">{question.redFlags}</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Red flags</p>
+                  <p className="text-xs text-destructive mt-1">{question.redFlags}</p>
                 </div>
               )}
             </div>
@@ -706,12 +706,12 @@ function GitHubProfileSection({ githubNotProvided, confirmed, unverifiable, cont
 }) {
   if (githubNotProvided) {
     return (
-      <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
-        <h2 className="text-base font-semibold text-[#17181A] mb-4">GitHub Profile</h2>
+      <div className="bg-card rounded-2xl shadow-card border border-border p-6">
+        <h2 className="text-base font-semibold text-foreground mb-4">GitHub Profile</h2>
         <div className="text-center py-6">
-          <ExternalLink size={28} className="mx-auto text-[#A6A7A8] mb-2" />
-          <p className="text-sm text-[#A6A7A8]">No GitHub profile provided</p>
-          <p className="text-xs text-[#A6A7A8] mt-1">Scored on resume only</p>
+          <ExternalLink size={28} className="mx-auto text-muted-foreground mb-2" />
+          <p className="text-sm text-muted-foreground">No GitHub profile provided</p>
+          <p className="text-xs text-muted-foreground mt-1">Scored on resume only</p>
         </div>
       </div>
     )
@@ -729,22 +729,22 @@ function GitHubProfileSection({ githubNotProvided, confirmed, unverifiable, cont
     .slice(0, 5)
     .map((l) => ({ name: l.name, pct: langTotal > 0 ? Math.round((l.value / langTotal) * 100) : 0 }))
 
-  const langBarColors = ['#3353E3', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444']
+  const langBarColors = ['var(--primary)', 'var(--accent)', 'var(--success)', 'var(--warning)', 'var(--destructive)']
 
   const commits = Number(githubSignals['commits_last_90_days'] || 0)
   const repos = Number(githubSignals['original_repos'] || 0)
   const accountAge = String(githubSignals['account_age_years'] || '0')
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-semibold text-[#17181A]">GitHub Profile</h2>
+        <h2 className="text-base font-semibold text-foreground">GitHub Profile</h2>
         {githubUrl && (
           <a
             href={githubUrl.startsWith('http') ? githubUrl : `https://github.com/${githubUrl}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-[#3353E3] hover:underline flex items-center gap-1"
+            className="text-xs text-primary hover:underline flex items-center gap-1"
           >
             View <ExternalLink size={12} />
           </a>
@@ -754,18 +754,18 @@ function GitHubProfileSection({ githubNotProvided, confirmed, unverifiable, cont
       {/* Languages */}
       {langBars.length > 0 && (
         <div className="mb-4">
-          <p className="text-xs font-medium text-[#A6A7A8] mb-2">Languages</p>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Languages</p>
           <div className="space-y-2">
             {langBars.map((lang, i) => (
               <div key={lang.name} className="flex items-center gap-3">
-                <span className="text-xs text-[#17181A] w-20 shrink-0 truncate">{lang.name}</span>
-                <div className="flex-1 h-2 rounded-full bg-[#F7F8F9] overflow-hidden">
+                <span className="text-xs text-foreground w-20 shrink-0 truncate">{lang.name}</span>
+                <div className="flex-1 h-2 rounded-full bg-background overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all"
                     style={{ width: `${lang.pct}%`, backgroundColor: langBarColors[i % langBarColors.length] }}
                   />
                 </div>
-                <span className="text-xs text-[#A6A7A8] w-8 text-right shrink-0">{lang.pct}%</span>
+                <span className="text-xs text-muted-foreground w-8 text-right shrink-0">{lang.pct}%</span>
               </div>
             ))}
           </div>
@@ -774,31 +774,31 @@ function GitHubProfileSection({ githubNotProvided, confirmed, unverifiable, cont
 
       {/* Activity */}
       <div className="mb-4">
-        <p className="text-xs font-medium text-[#A6A7A8] mb-1">Activity</p>
-        <p className="text-sm text-[#17181A]">{commits} commits &middot; last 90 days</p>
-        <p className="text-sm text-[#17181A]">{repos} repos &middot; {accountAge}yr account</p>
+        <p className="text-xs font-medium text-muted-foreground mb-1">Activity</p>
+        <p className="text-sm text-foreground">{commits} commits &middot; last 90 days</p>
+        <p className="text-sm text-foreground">{repos} repos &middot; {accountAge}yr account</p>
       </div>
 
       {/* Validation summary */}
       <div>
-        <p className="text-xs font-medium text-[#A6A7A8] mb-2">Validation</p>
+        <p className="text-xs font-medium text-muted-foreground mb-2">Validation</p>
         <div className="space-y-1.5">
           {confirmed.length > 0 && (
             <div className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="text-[#10B981]" />
-              <span className="text-sm text-[#17181A]">{confirmed.length} confirmed</span>
+              <CheckCircle2 size={14} className="text-success" />
+              <span className="text-sm text-foreground">{confirmed.length} confirmed</span>
             </div>
           )}
           {contradicted.length > 0 && (
             <div className="flex items-center gap-2">
-              <XCircle size={14} className="text-[#EF4444]" />
-              <span className="text-sm text-[#17181A]">{contradicted.length} contradicted</span>
+              <XCircle size={14} className="text-destructive" />
+              <span className="text-sm text-foreground">{contradicted.length} contradicted</span>
             </div>
           )}
           {unverifiable.length > 0 && (
             <div className="flex items-center gap-2">
-              <HelpCircle size={14} className="text-[#A6A7A8]" />
-              <span className="text-sm text-[#17181A]">{unverifiable.length} unverifiable</span>
+              <HelpCircle size={14} className="text-muted-foreground" />
+              <span className="text-sm text-foreground">{unverifiable.length} unverifiable</span>
             </div>
           )}
         </div>
@@ -822,19 +822,19 @@ function HRAssessmentSection({ hrAssessment, hrContribution, candidate }: {
   const loc = hrAssessment?.location
 
   return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+    <div className="bg-card rounded-2xl shadow-card border border-border p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-semibold text-[#17181A]">HR Assessment</h2>
+        <h2 className="text-base font-semibold text-foreground">HR Assessment</h2>
         {hrContribution > 0 && (
-          <span className="bg-[#10B981]/10 text-[#059669] text-xs px-2 py-0.5 rounded-full font-medium">+{hrContribution} pts</span>
+          <span className="bg-success/10 text-success text-xs px-2 py-0.5 rounded-full font-medium">+{hrContribution} pts</span>
         )}
       </div>
 
       <div className="space-y-4">
         {/* Experience */}
         <div>
-          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Experience</p>
-          <p className="text-sm font-semibold text-[#17181A]">
+          <p className="text-xs font-medium text-muted-foreground mb-1">Experience</p>
+          <p className="text-sm font-semibold text-foreground">
             {[
               candidate.years ? `${candidate.years}yr` : null,
               exp?.company_quality ? `${exp.company_quality} companies` : null,
@@ -843,17 +843,17 @@ function HRAssessmentSection({ hrAssessment, hrContribution, candidate }: {
             ].filter(Boolean).join(' \u00B7 ') || 'Not available'}
           </p>
           {exp?.employment_gaps && exp.employment_gaps !== 'none' && (
-            <p className="text-xs text-[#D97706] mt-0.5">Gaps: {exp.employment_gaps}</p>
+            <p className="text-xs text-warning mt-0.5">Gaps: {exp.employment_gaps}</p>
           )}
         </div>
 
         {/* Education */}
         <div>
-          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Education</p>
-          <p className="text-sm font-semibold text-[#17181A]">
+          <p className="text-xs font-medium text-muted-foreground mb-1">Education</p>
+          <p className="text-sm font-semibold text-foreground">
             {edu?.degree || candidate.education || 'Unknown'}
           </p>
-          <p className="text-sm text-[#606163]">
+          <p className="text-sm text-muted-foreground">
             {[
               edu?.institution,
               edu?.institution_tier,
@@ -864,10 +864,10 @@ function HRAssessmentSection({ hrAssessment, hrContribution, candidate }: {
 
         {/* Trajectory */}
         <div>
-          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Trajectory</p>
+          <p className="text-xs font-medium text-muted-foreground mb-1">Trajectory</p>
           <div className="flex items-center gap-2">
             {directionIcon(traj?.direction)}
-            <span className="text-sm font-semibold text-[#17181A]">
+            <span className="text-sm font-semibold text-foreground">
               {traj?.direction?.replace(/-/g, ' ') || 'Lateral'}
             </span>
             {traj?.risk && (
@@ -880,11 +880,11 @@ function HRAssessmentSection({ hrAssessment, hrContribution, candidate }: {
 
         {/* Location */}
         <div>
-          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Location</p>
-          <p className="text-sm font-semibold text-[#17181A]">
+          <p className="text-xs font-medium text-muted-foreground mb-1">Location</p>
+          <p className="text-sm font-semibold text-foreground">
             {candidate.location || 'Unknown'}
             {loc?.location_flag && loc.location_flag !== 'none' && (
-              <span className="text-[#606163] font-normal"> &middot; {loc.location_flag.replace(/-/g, ' ')}</span>
+              <span className="text-muted-foreground font-normal"> &middot; {loc.location_flag.replace(/-/g, ' ')}</span>
             )}
           </p>
         </div>

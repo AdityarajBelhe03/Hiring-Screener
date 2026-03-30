@@ -42,13 +42,13 @@ const CANDIDATE_DATA: CandidateCardData[] = [
 function CandidateCard({ c }: { c: CandidateCardData }) {
   return (
     <div
-      className="bg-white rounded-[24px] p-6 w-full max-w-[340px] mx-auto border border-gray-100"
+      className="bg-card rounded-[24px] p-6 w-full max-w-[340px] mx-auto border border-border"
       style={{ boxShadow: '0 20px 40px rgba(0,0,0,0.12)' }}
     >
       <div className="flex items-center justify-between mb-4">
         <div>
-          <p className="text-lg font-semibold text-[#17181A]">{c.name}</p>
-          <p className="text-xs text-[#A6A7A8]">{c.role}</p>
+          <p className="text-lg font-semibold text-foreground">{c.name}</p>
+          <p className="text-xs text-muted-foreground">{c.role}</p>
         </div>
         <RecommendationBadge recommendation={c.rec} />
       </div>
@@ -57,20 +57,20 @@ function CandidateCard({ c }: { c: CandidateCardData }) {
         <div className="flex-1 space-y-2">
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <span className="text-[#606163]">Technical</span>
-              <span className="font-medium text-[#17181A]">{c.tech}</span>
+              <span className="text-muted-foreground">Technical</span>
+              <span className="font-medium text-foreground">{c.tech}</span>
             </div>
-            <div className="h-1.5 bg-[#F7F8F9] rounded-full overflow-hidden">
-              <div className="h-full bg-[#3353E3] rounded-full" style={{ width: `${c.tech}%` }} />
+            <div className="h-1.5 bg-background rounded-full overflow-hidden">
+              <div className="h-full bg-primary rounded-full" style={{ width: `${c.tech}%` }} />
             </div>
           </div>
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <span className="text-[#606163]">Meta</span>
-              <span className="font-medium text-[#17181A]">{c.meta}</span>
+              <span className="text-muted-foreground">Meta</span>
+              <span className="font-medium text-foreground">{c.meta}</span>
             </div>
-            <div className="h-1.5 bg-[#F7F8F9] rounded-full overflow-hidden">
-              <div className="h-full bg-[#3353E3] rounded-full" style={{ width: `${c.meta}%` }} />
+            <div className="h-1.5 bg-background rounded-full overflow-hidden">
+              <div className="h-full bg-primary rounded-full" style={{ width: `${c.meta}%` }} />
             </div>
           </div>
         </div>
@@ -81,8 +81,8 @@ function CandidateCard({ c }: { c: CandidateCardData }) {
         ))}
       </div>
       <div className="flex items-start gap-2 text-sm">
-        <Lightbulb size={14} className="text-[#10B981] mt-0.5 shrink-0" />
-        <span className="text-[#17181A]">{c.insight}</span>
+        <Lightbulb size={14} className="text-success mt-0.5 shrink-0" />
+        <span className="text-foreground">{c.insight}</span>
       </div>
     </div>
   )
