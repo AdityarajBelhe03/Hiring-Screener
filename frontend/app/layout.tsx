@@ -12,15 +12,15 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: 'HireSignal - AI-Powered Hiring Screener',
-  description: 'Screen candidates faster with AI-powered technical validation',
+  title: 'HireSignal',
+  description: 'Hiring intelligence platform',
   icons: {
     icon: '/favicon.svg',
   },
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0F1117',
+  themeColor: '#F7F8F9',
 }
 
 export default function RootLayout({
@@ -29,8 +29,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className={`${inter.variable} font-sans antialiased`}>
+    <html lang="en" className={inter.variable}>
+      <body className="font-sans antialiased">
         <ToastProvider>
           {children}
           <CommandPalette />

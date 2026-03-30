@@ -1,45 +1,48 @@
 import { cn } from '@/lib/utils'
-
-type Recommendation = 'Prioritise' | 'Consider' | 'Probe Before Deciding'
+import { ArrowUpCircle, CircleDot, AlertCircle } from 'lucide-react'
+import type { Recommendation } from '@/lib/types'
+import type { ComponentType } from 'react'
 
 interface RecommendationBadgeProps {
   recommendation: Recommendation
   className?: string
 }
 
-const config: Record<string, { bg: string; border: string; text: string }> = {
+interface BadgeConfig {
+  icon: ComponentType<{ size?: number; className?: string }>
+  classes: string
+}
+
+const CONFIG: Record<Recommendation, BadgeConfig> = {
   'Prioritise': {
-    bg: 'bg-success/20',
-    border: 'border-success/30',
-    text: 'text-success',
+    icon: ArrowUpCircle,
+    classes: 'bg-success/10 text-successDark border border-success/20',
   },
   'Consider': {
-    bg: 'bg-warning/20',
-    border: 'border-warning/30',
-    text: 'text-warning',
+    icon: CircleDot,
+    classes: 'bg-warning/10 text-warningDark border border-warning/20',
   },
   'Probe Before Deciding': {
-    bg: 'bg-destructive/20',
-    border: 'border-destructive/30',
-    text: 'text-destructive',
+    icon: AlertCircle,
+    classes: 'bg-danger/10 text-dangerDark border border-danger/20',
   },
 }
 
-const fallbackStyle = config['Probe Before Deciding']
+const FALLBACK = CONFIG['Probe Before Deciding']
 
 export function RecommendationBadge({ recommendation, className }: RecommendationBadgeProps) {
-  const style = config[recommendation] || fallbackStyle
+  const config = CONFIG[recommendation] || FALLBACK
+  const Icon = config.icon
 
   return (
     <span
       className={cn(
-        'inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-full border',
-        style.bg,
-        style.border,
-        style.text,
+        'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border',
+        config.classes,
         className
       )}
     >
+      <Icon size={14} className="shrink-0" />
       {recommendation}
     </span>
   )
