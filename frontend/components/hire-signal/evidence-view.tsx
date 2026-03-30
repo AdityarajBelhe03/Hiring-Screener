@@ -2,29 +2,40 @@
 
 import { useState } from 'react'
 import {
-  Github,
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  Lightbulb,
   Copy,
   Check,
   ArrowUpRight,
   ArrowRight,
   ArrowDownRight,
+  ExternalLink,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
 } from 'lucide-react'
 
-import { SkillBadge } from '@/components/hire-signal/skill-badge'
+import { RecommendationBadge } from '@/components/hire-signal/recommendation-badge'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { AnimatedHeight } from '@/components/hire-signal/animated-height'
 import { useToast } from '@/components/hire-signal/toast-provider'
 import { toInterviewQuestionTabs } from '@/lib/data'
-import type { BackendCandidateResult, Candidate, TechnicalCriterionScore, MetaCriterionScore, ValidationResult } from '@/lib/types'
+import type {
+  BackendCandidateResult,
+  Candidate,
+  TechnicalCriterionScore,
+  MetaCriterionScore,
+  ValidationResult,
+  Recommendation,
+} from '@/lib/types'
 
 /* ─── helpers ───────────────────────────────────────────────── */
 
 function pctColor(score: number): string {
-  if (score >= 65) return '#10B981'
-  if (score >= 40) return '#F59E0B'
+  if (score >= 70) return '#10B981'
+  if (score >= 50) return '#F59E0B'
   return '#EF4444'
 }
 
@@ -34,7 +45,7 @@ function statusIndicator(state: string): { dot: string; label: string } {
   if (s === 'CONTRADICTED') return { dot: 'bg-[#EF4444]', label: 'Contradicted by GitHub' }
   if (s === 'NEUTRAL') return { dot: 'bg-[#A6A7A8]', label: 'Not clearly found in resume' }
   if (s === 'UNVERIFIABLE') return { dot: 'bg-[#A6A7A8]', label: 'No GitHub provided' }
-  if (s.startsWith('SELF_REPORTED')) return { dot: 'bg-[#3353E3]', label: 'Self-reported in resume' }
+  if (s.startsWith('SELF_REPORTED')) return { dot: 'bg-[#3353E3]', label: 'Found in resume' }
   return { dot: 'bg-[#A6A7A8]', label: 'Weak or indirect match only' }
 }
 
@@ -53,11 +64,9 @@ function riskColor(risk: string | undefined): string {
   return 'bg-[#F7F8F9] text-[#606163]'
 }
 
-function locFlagColor(flag: string | undefined): string {
-  const f = (flag || '').toLowerCase()
-  if (f === 'none') return 'bg-[#10B981]/10 text-[#059669]'
-  if (f === 'remote-possible') return 'bg-[#3353E3]/10 text-[#3353E3]'
-  return 'bg-[#F59E0B]/10 text-[#D97706]'
+function toScore(val: number | undefined | null): number {
+  if (val == null) return 0
+  return val <= 1.01 ? Math.round(val * 100) : Math.round(val)
 }
 
 /* ─── props ─────────────────────────────────────────────────── */
@@ -107,395 +116,471 @@ export function EvidenceView({ candidate, backendResult, onBack }: EvidenceViewP
     { verification_questions: [], depth_questions: [], gap_questions: (candidate.interview_questions || []).map((q) => ({ question: q, question_type: 'gap', target_claim: 'unspecified' })) }
   const interviewQuestions = toInterviewQuestionTabs(structuredQuestions)
 
-  // Consistency report (if present on the backend result)
   const consistencyReport = (br as Record<string, unknown> | null)?.consistency_report as
     | { has_critical_flags?: boolean; overall_credibility?: number; flags?: Array<{ severity?: string; flag_type?: string; description?: string; affected_criteria?: string[] }> }
     | undefined
 
+  const finalScore = toScore(br?.final_score ?? candidate.score)
+  const technicalScore = toScore(br?.technical_score ?? candidate.technical)
+  const metaScore = toScore(br?.meta_score ?? candidate.meta)
+  const recommendation = br?.recommendation || candidate.recommendation
+  const standoutSignals = br?.standout_signals || (candidate.standout ? [candidate.standout] : [])
+  const standoutSignal = standoutSignals[0] || null
+  const confirmedSkills = candidate.confirmed_skills?.slice(0, 3) || []
+
+  // Build concerns list: explicit concerns + consistency flag descriptions
+  const baseConcerns = br?.concerns || (candidate.concern ? [candidate.concern] : [])
+  const flagConcerns: Array<{ text: string; severity?: string }> = baseConcerns.map((c) => ({ text: c }))
+  if (consistencyReport?.has_critical_flags && consistencyReport.flags) {
+    for (const flag of consistencyReport.flags) {
+      if (flag.description) {
+        flagConcerns.push({ text: flag.description, severity: flag.severity })
+      }
+    }
+  }
+
   return (
-    <div className="max-w-[900px] mx-auto space-y-4">
-      {/* A. TECHNICAL CRITERIA */}
-      <TechnicalCriteriaSection criteria={techCriteria} weight={techWeight} />
-
-      {/* B. META CRITERIA */}
-      <MetaCriteriaSection criteria={metaCriteria} weight={metaWeight} />
-
-      {/* C. GITHUB VALIDATION */}
-      <GitHubValidationSection
-        githubNotProvided={githubNotProvided}
-        confirmed={confirmed}
-        unverifiable={unverifiable}
-        contradicted={contradicted}
-        githubSignals={githubSignals}
-        languageProfile={languageProfile}
+    <div className="max-w-[1200px] mx-auto">
+      {/* STICKY VERDICT BAR */}
+      <StickyVerdictBar
+        score={finalScore}
+        recommendation={recommendation}
+        confirmedSkills={confirmedSkills}
+        standoutSignal={standoutSignal}
+        isGithubPath={isGithubPath}
       />
 
-      {/* D. HR ASSESSMENT */}
-      <HRAssessmentSection
-        hrAssessment={hrAssessment}
-        hrWeight={hrWeight}
-        hrModifier={hrModifier}
-        hrContribution={hrContribution}
-        candidate={candidate}
-      />
+      {/* TWO-COLUMN LAYOUT */}
+      <div className="grid grid-cols-1 lg:grid-cols-[60%_40%] gap-6 mt-4">
+        {/* Left column */}
+        <div className="space-y-6">
+          <AIInsightsSection standoutSignals={standoutSignals} concerns={flagConcerns} />
+          <InterviewQuestionsSection interviewQuestions={interviewQuestions} />
+          <TechnicalCriteriaSection criteria={techCriteria} weight={techWeight} />
+          <MetaCriteriaSection criteria={metaCriteria} weight={metaWeight} />
+        </div>
 
-      {/* E. FULL INTERVIEW QUESTIONS */}
-      <InterviewQuestionsSection interviewQuestions={interviewQuestions} />
+        {/* Right sidebar */}
+        <div className="lg:sticky lg:top-[120px] lg:self-start space-y-6">
+          <ScoreAnatomySection
+            finalScore={finalScore}
+            technicalScore={technicalScore}
+            metaScore={metaScore}
+            hrContribution={hrContribution}
+            techWeight={techWeight}
+            metaWeight={metaWeight}
+            hrWeight={hrWeight}
+            isGithubPath={isGithubPath}
+            scoringNote={br?.scoring_note}
+          />
+          <GitHubProfileSection
+            githubNotProvided={githubNotProvided}
+            confirmed={confirmed}
+            unverifiable={unverifiable}
+            contradicted={contradicted}
+            githubSignals={githubSignals}
+            languageProfile={languageProfile}
+            githubUrl={candidate.github_url || candidate.github || null}
+          />
+          <HRAssessmentSection
+            hrAssessment={hrAssessment}
+            hrContribution={hrContribution}
+            candidate={candidate}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
 
-      {/* F. CONSISTENCY FLAGS */}
-      {consistencyReport?.has_critical_flags && (
-        <ConsistencySection report={consistencyReport} />
+/* ═══════════════════════════════════════════════════════════════
+   STICKY VERDICT BAR
+   ═══════════════════════════════════════════════════════════════ */
+
+function StickyVerdictBar({ score, recommendation, confirmedSkills, standoutSignal, isGithubPath }: {
+  score: number
+  recommendation: Recommendation
+  confirmedSkills: string[]
+  standoutSignal: string | null
+  isGithubPath: boolean
+}) {
+  const color = pctColor(score)
+
+  return (
+    <div className="sticky top-16 z-30 bg-white/95 backdrop-blur border-b border-gray-100 -mx-4 px-4">
+      <div className="flex items-center gap-4 h-14 max-w-[1200px] mx-auto">
+        {/* Score */}
+        <span className="text-sm font-semibold shrink-0" style={{ color }}>
+          {score}/100
+        </span>
+
+        {/* Recommendation */}
+        <RecommendationBadge recommendation={recommendation} className="shrink-0" />
+
+        {/* Confirmed skills */}
+        {confirmedSkills.length > 0 && (
+          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+            {confirmedSkills.map((skill) => (
+              <span key={skill} className="bg-[#F7F8F9] text-[#606163] text-xs px-2 py-0.5 rounded">
+                {skill}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Standout signal */}
+        {standoutSignal && (
+          <p className="text-xs text-[#606163] truncate min-w-0 flex-1">
+            {standoutSignal}
+          </p>
+        )}
+
+        {/* Scoring path chip */}
+        <span className="bg-[#F7F8F9] text-[#A6A7A8] text-xs px-2 py-0.5 rounded shrink-0">
+          {isGithubPath ? 'GitHub + Resume' : 'Resume Only'}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   AI INSIGHTS (Left Column — bottom)
+   ═══════════════════════════════════════════════════════════════ */
+
+function AIInsightsSection({ standoutSignals, concerns }: {
+  standoutSignals: string[]
+  concerns: Array<{ text: string; severity?: string }>
+}) {
+  const hasStandouts = standoutSignals.length > 0
+  const hasConcerns = concerns.length > 0
+  if (!hasStandouts && !hasConcerns) return null
+
+  return (
+    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+      <h2 className="text-base font-semibold text-[#17181A] mb-4">AI Insights</h2>
+
+      {/* Standout Signals */}
+      {hasStandouts && (
+        <div className={hasConcerns ? 'mb-6' : ''}>
+          <div className="flex items-center gap-2 border-b border-gray-100 pb-2 mb-3">
+            <Lightbulb size={14} className="text-[#10B981]" />
+            <span className="text-xs font-bold uppercase tracking-widest text-[#10B981]">
+              Standout Signals
+            </span>
+          </div>
+          <div className="space-y-2">
+            {standoutSignals.map((signal, idx) => (
+              <div key={idx} className="bg-[#F7F8F9] rounded-xl px-4 py-3">
+                <p className="text-sm text-[#17181A] font-medium">{signal}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Concerns */}
+      {hasConcerns && (
+        <div>
+          <div className="flex items-center gap-2 border-b border-gray-100 pb-2 mb-3">
+            <AlertTriangle size={14} className="text-[#F59E0B]" />
+            <span className="text-xs font-bold uppercase tracking-widest text-[#F59E0B]">
+              Concerns
+            </span>
+          </div>
+          <div className="space-y-2">
+            {concerns.map((concern, idx) => {
+              const isHigh = concern.severity?.toUpperCase() === 'HIGH'
+              return (
+                <div
+                  key={idx}
+                  className={
+                    isHigh
+                      ? 'bg-[#FFF5F5] rounded-xl px-4 py-3 border border-[#EF4444]/15'
+                      : 'bg-[#FFF9F0] rounded-xl px-4 py-3 border border-[#F59E0B]/15'
+                  }
+                >
+                  <p className="text-sm text-[#17181A] font-medium">{concern.text}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       )}
     </div>
   )
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   A — TECHNICAL CRITERIA
+   SCORE ANATOMY (Right Sidebar)
+   ═══════════════════════════════════════════════════════════════ */
+
+function ScoreAnatomySection({ finalScore, technicalScore, metaScore, hrContribution, techWeight, metaWeight, hrWeight, isGithubPath, scoringNote }: {
+  finalScore: number
+  technicalScore: number
+  metaScore: number
+  hrContribution: number
+  techWeight: number
+  metaWeight: number
+  hrWeight: number
+  isGithubPath: boolean
+  scoringNote?: string | null
+}) {
+  const [showFormula, setShowFormula] = useState(false)
+  const color = pctColor(finalScore)
+
+  const techPoints = Math.round((technicalScore / 100) * techWeight)
+  const metaPoints = Math.round((metaScore / 100) * metaWeight)
+  const hrPoints = hrContribution
+  const githubBonusWeight = isGithubPath ? 5 : 0
+  const githubBonusPoints = isGithubPath ? Math.max(0, finalScore - techPoints - metaPoints - hrPoints) : 0
+
+  const components = [
+    { label: 'Technical', weight: techWeight, points: techPoints, color: '#3353E3' },
+    { label: 'Meta', weight: metaWeight, points: metaPoints, color: '#8B5CF6' },
+    { label: 'HR Factor', weight: hrWeight, points: hrPoints, color: '#F59E0B' },
+    ...(isGithubPath ? [{ label: 'GitHub bonus', weight: githubBonusWeight, points: githubBonusPoints, color: '#10B981' }] : []),
+  ]
+
+  return (
+    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+      <div className="flex items-baseline justify-between mb-1">
+        <h2 className="text-base font-semibold text-[#17181A]">Score Anatomy</h2>
+        <span className="text-4xl font-bold" style={{ color }}>{finalScore}</span>
+      </div>
+      <p className="text-xs text-[#A6A7A8] mb-5">
+        {isGithubPath ? 'GitHub + Resume path' : 'Resume Only path'}
+      </p>
+
+      <div className="space-y-4">
+        {components.map((comp) => (
+          <div key={comp.label}>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-medium text-[#A6A7A8]">{comp.label}</span>
+              <span className="text-xs text-[#606163]">
+                <span className="font-medium text-[#A6A7A8]">{comp.weight}%</span>
+                {' '}
+                <span className="font-semibold text-[#17181A]">{comp.points}pts</span>
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-[#F7F8F9] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: comp.weight > 0 ? `${Math.min(100, (comp.points / comp.weight) * 100)}%` : '0%',
+                  backgroundColor: comp.color,
+                }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Formula toggle */}
+      {scoringNote && (
+        <Collapsible open={showFormula} onOpenChange={setShowFormula}>
+          <CollapsibleTrigger className="mt-4 text-xs text-[#3353E3] hover:underline flex items-center gap-1 cursor-pointer">
+            {showFormula ? 'Hide calculation' : 'How this score was calculated'}
+            {showFormula ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
+          </CollapsibleTrigger>
+          <AnimatedHeight isOpen={showFormula}>
+            <div className="bg-[#F7F8F9] rounded-lg p-3 mt-2 font-mono text-xs text-[#A6A7A8] whitespace-pre-wrap">
+              {scoringNote}
+            </div>
+          </AnimatedHeight>
+        </Collapsible>
+      )}
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TECHNICAL CRITERIA (Left Column)
    ═══════════════════════════════════════════════════════════════ */
 
 function TechnicalCriteriaSection({ criteria, weight }: { criteria: TechnicalCriterionScore[]; weight: number }) {
+  const scored = criteria.map((c) => ({ ...c, _score: toScore(c.adjusted_score) }))
+  const useGroups = scored.length >= 6
+
+  const strong = scored.filter((c) => c._score >= 70)
+  const moderate = scored.filter((c) => c._score >= 40 && c._score < 70)
+  const weak = scored.filter((c) => c._score < 40)
+
   return (
     <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-heading font-semibold text-[#17181A]">Technical Criteria</h2>
+        <h2 className="text-base font-semibold text-[#17181A]">Technical Criteria</h2>
         <span className="text-xs text-[#A6A7A8]">{weight}% of final score</span>
       </div>
-
-      {/* Table header */}
-      <div className="grid grid-cols-[40%_45%_15%] gap-4 border-b border-gray-100 pb-2 mb-2">
-        <span className="text-xs uppercase tracking-wide text-[#A6A7A8] font-semibold">JD Requirement</span>
-        <span className="text-xs uppercase tracking-wide text-[#A6A7A8] font-semibold">What We Found</span>
-        <span className="text-xs uppercase tracking-wide text-[#A6A7A8] font-semibold text-right">Score</span>
-      </div>
-
-      {criteria.map((criterion, idx) => (
-        <TechCriterionRow key={`${criterion.criterion}-${idx}`} criterion={criterion} />
-      ))}
 
       {criteria.length === 0 && (
         <p className="text-sm text-[#A6A7A8] text-center py-6">No technical criteria data available.</p>
       )}
+
+      {useGroups ? (
+        <div className="space-y-6">
+          {strong.length > 0 && (
+            <CriteriaGroup label={`Strong (${strong.length})`} criteria={strong} />
+          )}
+          {moderate.length > 0 && (
+            <CriteriaGroup label={`Moderate (${moderate.length})`} criteria={moderate} />
+          )}
+          {weak.length > 0 && (
+            <CriteriaGroup label={`Weak (${weak.length})`} criteria={weak} />
+          )}
+        </div>
+      ) : (
+        <div className="space-y-1">
+          {scored.map((criterion, idx) => (
+            <TechCriterionCard key={`${criterion.criterion}-${idx}`} criterion={criterion} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-function TechCriterionRow({ criterion }: { criterion: TechnicalCriterionScore }) {
+function CriteriaGroup({ label, criteria }: { label: string; criteria: (TechnicalCriterionScore & { _score: number })[] }) {
+  return (
+    <div>
+      <p className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8] border-b border-gray-100 pb-2 mb-3">
+        {label}
+      </p>
+      <div className="space-y-1">
+        {criteria.map((criterion, idx) => (
+          <TechCriterionCard key={`${criterion.criterion}-${idx}`} criterion={criterion} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function TechCriterionCard({ criterion }: { criterion: TechnicalCriterionScore & { _score: number } }) {
   const [expanded, setExpanded] = useState(false)
-  const score = Math.round((criterion.adjusted_score || 0) * 100)
+  const score = criterion._score
   const color = pctColor(score)
   const st = statusIndicator(criterion.validation_state || '')
 
+  // Strip wrapping quotes from LLM explanation
+  const explanation = criterion.llm_explanation
+    ? criterion.llm_explanation.replace(/^["']|["']$/g, '')
+    : null
+
   return (
-    <div className="border-b border-gray-50 last:border-0 hover:bg-[#F7F8F9]/50 transition-colors">
-      <div className="grid grid-cols-[40%_45%_15%] gap-4 py-4 cursor-pointer" onClick={() => setExpanded(!expanded)}>
-        {/* Col 1 */}
-        <p className="text-sm font-medium text-[#17181A]">{criterion.criterion}</p>
-
-        <div>
-          <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${st.dot} shrink-0`} />
-            <span className="text-xs text-[#606163]">{st.label}</span>
-          </div>
-          {criterion.matched_claim && (
-            <p className="text-xs text-[#606163] mt-1">Match: {criterion.matched_claim}</p>
-          )}
-          {criterion.llm_explanation && (
-            <p className="text-xs text-[#606163] italic mt-1">&quot;{criterion.llm_explanation}&quot;</p>
-          )}
-          {criterion.key_evidence && criterion.key_evidence.length > 0 && (
-            <div className="flex flex-wrap gap-1 mt-1.5">
-              {criterion.key_evidence.map((ev, i) => (
-                <span key={i} className="bg-[#F7F8F9] text-[#606163] text-xs px-2 py-0.5 rounded">{ev}</span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col items-end gap-1">
-          <span className="text-sm font-bold" style={{ color }}>{score}/100</span>
-          <div className="w-full h-1 rounded-full bg-[#F7F8F9] overflow-hidden">
-            <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
-          </div>
-          <span className="text-[10px] text-[#A6A7A8]">{expanded ? '▲' : '▼'}</span>
-        </div>
+    <div className="border-b border-gray-50 last:border-0 py-4">
+      {/* Header: name + score */}
+      <div className="flex items-start justify-between gap-4">
+        <h3 className="text-base font-semibold text-[#17181A]">{criterion.criterion}</h3>
+        <span className="text-lg font-bold shrink-0" style={{ color }}>{score}/100</span>
       </div>
 
-      <AnimatedHeight isOpen={expanded}>
-        <div className="bg-[#F7F8F9] rounded-lg p-3 mb-2 text-xs text-[#606163] space-y-1">
-          <p><span className="font-medium">Evidence:</span> {criterion.evidence || 'No detailed evidence available.'}</p>
-          {criterion.base_score != null && <p>Base score: {Math.round(criterion.base_score * 100)}</p>}
-          {criterion.depth_multiplier != null && criterion.depth_multiplier !== 1 && <p>Depth multiplier: ×{criterion.depth_multiplier.toFixed(2)}</p>}
-          {criterion.consistency_penalty != null && Number(criterion.consistency_penalty) > 0 && (
-            <p className="text-[#EF4444]">Consistency penalty: -{Math.round(Number(criterion.consistency_penalty) * 100)}</p>
-          )}
-          {criterion.quantitative_boost != null && Number(criterion.quantitative_boost) > 0 && (
-            <p className="text-[#10B981]">Evidence boost: +{Math.round(Number(criterion.quantitative_boost) * 100)}</p>
-          )}
-          {criterion.gap && (criterion.adjusted_score || 0) < 0.5 && (
-            <p className="text-[#EF4444]">Gap: {criterion.gap}</p>
-          )}
+      {/* Score bar */}
+      <div className="w-full h-2 rounded-full bg-[#F7F8F9] overflow-hidden mt-2">
+        <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
+      </div>
+
+      {/* Status */}
+      <div className="flex items-center gap-2 mt-3">
+        <span className={`w-2 h-2 rounded-full ${st.dot} shrink-0`} />
+        <span className="text-sm text-[#606163]">{st.label}</span>
+      </div>
+
+      {/* Evidence explanation */}
+      {explanation && (
+        <p className="text-sm text-[#606163] leading-relaxed mt-2">{explanation}</p>
+      )}
+
+      {/* Evidence tags */}
+      {criterion.key_evidence && criterion.key_evidence.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {criterion.key_evidence.map((ev, i) => (
+            <span key={i} className="bg-[#F7F8F9] text-[#606163] text-xs px-2 py-0.5 rounded">{ev}</span>
+          ))}
         </div>
-      </AnimatedHeight>
+      )}
+
+      {/* Show technical details toggle */}
+      <Collapsible open={expanded} onOpenChange={setExpanded}>
+        <CollapsibleTrigger className="mt-2 text-xs text-[#3353E3] hover:underline flex items-center gap-1 cursor-pointer">
+          {expanded ? 'Hide technical details' : 'Show technical details'}
+          {expanded ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
+        </CollapsibleTrigger>
+        <AnimatedHeight isOpen={expanded}>
+          <div className="bg-[#F7F8F9] rounded-lg p-3 mt-2 font-mono text-xs text-[#A6A7A8] space-y-1">
+            <p>Scoring internals</p>
+            {criterion.base_score != null && <p>Base score: {Math.round(criterion.base_score * 100)}</p>}
+            {criterion.depth_multiplier != null && criterion.depth_multiplier !== 1 && (
+              <p>Depth multiplier: x{criterion.depth_multiplier.toFixed(2)}</p>
+            )}
+            {criterion.consistency_penalty != null && Number(criterion.consistency_penalty) > 0 && (
+              <p>Consistency penalty: -{Math.round(Number(criterion.consistency_penalty) * 100)}</p>
+            )}
+            {criterion.quantitative_boost != null && Number(criterion.quantitative_boost) > 0 && (
+              <p>Evidence boost: +{Math.round(Number(criterion.quantitative_boost) * 100)}</p>
+            )}
+            {criterion.evidence && <p>Evidence: {criterion.evidence}</p>}
+            {criterion.gap && score < 50 && <p>Gap: {criterion.gap}</p>}
+          </div>
+        </AnimatedHeight>
+      </Collapsible>
     </div>
   )
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   B — META CRITERIA
+   META CRITERIA (Left Column)
    ═══════════════════════════════════════════════════════════════ */
 
 function MetaCriteriaSection({ criteria, weight }: { criteria: MetaCriterionScore[]; weight: number }) {
   if (!criteria.length) return null
 
+  const names = criteria.map((c) => c.criterion).join(' \u00B7 ')
+
   return (
     <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
       <div className="flex items-center justify-between mb-1">
-        <h2 className="text-heading font-semibold text-[#17181A]">Meta Criteria</h2>
-        <span className="text-xs text-[#A6A7A8]">{weight}% of final score</span>
+        <h2 className="text-base font-semibold text-[#17181A]">Meta Criteria</h2>
+        <span className="text-xs text-[#A6A7A8]">{weight}% of score</span>
       </div>
-      <p className="text-sm text-[#606163] mb-4">
-        Leadership, teamwork, communication, domain experience — assessed from work history and projects.
-      </p>
+      <p className="text-xs text-[#A6A7A8] mb-4">{names}</p>
 
-      <div className="grid grid-cols-[35%_50%_15%] gap-4 border-b border-gray-100 pb-2 mb-2">
-        <span className="text-xs uppercase tracking-wide text-[#A6A7A8] font-semibold">Criterion</span>
-        <span className="text-xs uppercase tracking-wide text-[#A6A7A8] font-semibold">Evidence / Reasoning</span>
-        <span className="text-xs uppercase tracking-wide text-[#A6A7A8] font-semibold text-right">Score</span>
-      </div>
+      {criteria.map((item, idx) => {
+        const rawScore = typeof item.adjusted_score === 'number' ? item.adjusted_score : (typeof item.score === 'number' ? item.score : 0)
+        const score = toScore(rawScore)
+        const color = pctColor(score)
+        const evidence = (typeof item.evidence === 'string' ? item.evidence : typeof item.reasoning === 'string' ? item.reasoning : '') || 'Assessed from candidate profile.'
 
-      {criteria.map((item, idx) => (
-        <MetaCriterionRow key={`${item.criterion}-${idx}`} criterion={item} />
-      ))}
-    </div>
-  )
-}
-
-function MetaCriterionRow({ criterion }: { criterion: MetaCriterionScore }) {
-  const [expanded, setExpanded] = useState(false)
-  const rawScore = typeof criterion.adjusted_score === 'number' ? criterion.adjusted_score : (typeof criterion.score === 'number' ? criterion.score : 0)
-  const score = Math.round(rawScore * 100)
-  const color = pctColor(score)
-  const evidence = (typeof criterion.evidence === 'string' ? criterion.evidence : typeof criterion.reasoning === 'string' ? criterion.reasoning : '') || 'Assessed from candidate profile.'
-  const isLong = evidence.length > 120
-
-  return (
-    <div className="grid grid-cols-[35%_50%_15%] gap-4 py-4 border-b border-gray-50 last:border-0">
-      <p className="text-sm font-medium text-[#17181A]">{criterion.criterion}</p>
-      <div>
-        <p className={`text-sm text-[#606163] leading-relaxed ${!expanded && isLong ? 'line-clamp-2' : ''}`}>{evidence}</p>
-        {isLong && (
-          <button onClick={() => setExpanded(!expanded)} className="text-xs text-[#3353E3] mt-1 hover:underline">
-            {expanded ? 'Show less' : 'Show more'}
-          </button>
-        )}
-      </div>
-      <div className="flex flex-col items-end gap-1">
-        <span className="text-sm font-bold" style={{ color }}>{score}/100</span>
-        <div className="w-full h-1 rounded-full bg-[#F7F8F9] overflow-hidden">
-          <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
-        </div>
-      </div>
+        return (
+          <div key={`${item.criterion}-${idx}`} className="border-b border-gray-50 last:border-0 py-4">
+            <div className="flex items-start justify-between gap-4">
+              <h3 className="text-sm font-semibold text-[#17181A]">{item.criterion}</h3>
+              <span className="text-lg font-bold shrink-0" style={{ color }}>{score}/100</span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-[#F7F8F9] overflow-hidden mt-2">
+              <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
+            </div>
+            <p className="text-sm text-[#606163] leading-relaxed mt-2">{evidence}</p>
+          </div>
+        )
+      })}
     </div>
   )
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   C — GITHUB VALIDATION
+   INTERVIEW QUESTIONS (Left Column)
    ═══════════════════════════════════════════════════════════════ */
 
-function GitHubValidationSection({ githubNotProvided, confirmed, unverifiable, contradicted, githubSignals, languageProfile }: {
-  githubNotProvided: boolean
-  confirmed: ValidationResult[]
-  unverifiable: ValidationResult[]
-  contradicted: ValidationResult[]
-  githubSignals: Record<string, unknown>
-  languageProfile: Record<string, unknown>
-}) {
-  return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
-      <h2 className="text-heading font-semibold text-[#17181A] mb-4">GitHub Validation</h2>
-
-      {githubNotProvided ? (
-        <div className="text-center py-8">
-          <Github size={32} className="mx-auto text-[#A6A7A8] mb-3" />
-          <p className="text-sm text-[#A6A7A8]">No GitHub profile provided</p>
-          <p className="text-xs text-[#A6A7A8] mt-1">Candidate was scored on resume only</p>
-        </div>
-      ) : (
-        <>
-          {confirmed.length > 0 && (
-            <div className="mb-4">
-              <h3 className="text-xs uppercase text-[#10B981] font-semibold mb-2">Confirmed</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {confirmed.map((v) => (
-                  <SkillBadge key={v.claim} skill={`${v.claim} (×${v.multiplier})`} status="CONFIRMED" />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {unverifiable.length > 0 && (
-            <div className="mb-4">
-              <h3 className="text-xs uppercase text-[#F59E0B] font-semibold mb-2">Unverifiable</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {unverifiable.map((v) => (
-                  <SkillBadge key={v.claim} skill={v.claim} status="UNVERIFIABLE" />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {contradicted.length > 0 && (
-            <div className="mb-4">
-              <h3 className="text-xs uppercase text-[#EF4444] font-semibold mb-2">Contradicted</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {contradicted.map((v) => (
-                  <div key={v.claim} className="space-y-1">
-                    <SkillBadge skill={v.claim} status="UNVERIFIED" />
-                    {v.evidence && <p className="text-xs text-[#606163] ml-1">{v.evidence}</p>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 pt-4 border-t border-gray-100">
-            <div>
-              <p className="text-xs uppercase text-[#A6A7A8] font-semibold">Account age</p>
-              <p className="text-sm font-semibold text-[#17181A]">{String(githubSignals['account_age_years'] || 0)}yr</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase text-[#A6A7A8] font-semibold">Repos</p>
-              <p className="text-sm font-semibold text-[#17181A]">{Number(githubSignals['original_repos'] || 0)}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase text-[#A6A7A8] font-semibold">Top languages</p>
-              <p className="text-sm font-semibold text-[#17181A]">{Object.keys(languageProfile).slice(0, 4).join(', ') || 'N/A'}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase text-[#A6A7A8] font-semibold">Commits (90 days)</p>
-              <p className="text-sm font-semibold text-[#17181A]">{Number(githubSignals['commits_last_90_days'] || 0)}</p>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   D — HR ASSESSMENT
-   ═══════════════════════════════════════════════════════════════ */
-
-function HRAssessmentSection({ hrAssessment, hrWeight, hrModifier, hrContribution, candidate }: {
-  hrAssessment: Candidate['hr_assessment']
-  hrWeight: number; hrModifier: number; hrContribution: number
-  candidate: Candidate
-}) {
-  return (
-    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
-      <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-3">
-          <h2 className="text-heading font-semibold text-[#17181A]">HR Assessment</h2>
-          <span className="text-xs text-[#A6A7A8]">{hrWeight}% of final score</span>
-        </div>
-        {hrContribution > 0 && (
-          <span className="bg-[#10B981]/10 text-[#059669] text-xs px-2 py-0.5 rounded-full font-medium">+{hrContribution} pts</span>
-        )}
-      </div>
-      <p className="text-sm text-[#606163] mb-4">
-        Work history quality, seniority progression, education, and career trajectory.
-      </p>
-
-      <div className="grid md:grid-cols-2 gap-4">
-        {/* Experience */}
-        <div className="bg-[#F7F8F9] rounded-xl p-4">
-          <p className="text-xs uppercase text-[#A6A7A8] font-semibold mb-2">Experience</p>
-          <p className="text-sm font-semibold text-[#17181A]">{candidate.years}yr total</p>
-          <div className="flex flex-wrap gap-1.5 mt-2">
-            {hrAssessment?.experience?.company_quality && (
-              <span className="bg-white border border-gray-100 text-xs text-[#606163] px-2 py-0.5 rounded">{hrAssessment.experience.company_quality} companies</span>
-            )}
-            {hrAssessment?.experience?.seniority_progression && (
-              <span className="bg-white border border-gray-100 text-xs text-[#606163] px-2 py-0.5 rounded">{hrAssessment.experience.seniority_progression} progression</span>
-            )}
-            {hrAssessment?.experience?.employment_gaps && hrAssessment.experience.employment_gaps !== 'none' && (
-              <span className="bg-[#F59E0B]/10 text-xs text-[#D97706] px-2 py-0.5 rounded">gaps: {hrAssessment.experience.employment_gaps}</span>
-            )}
-            {hrAssessment?.experience?.recent_role_relevance && (
-              <span className="bg-white border border-gray-100 text-xs text-[#606163] px-2 py-0.5 rounded">relevance: {hrAssessment.experience.recent_role_relevance}</span>
-            )}
-          </div>
-        </div>
-
-        {/* Education */}
-        <div className="bg-[#F7F8F9] rounded-xl p-4">
-          <p className="text-xs uppercase text-[#A6A7A8] font-semibold mb-2">Education</p>
-          <p className="text-sm font-medium text-[#17181A]">
-            {hrAssessment?.education?.degree || candidate.education || 'Unknown'}
-          </p>
-          {hrAssessment?.education?.institution && (
-            <p className="text-xs text-[#606163] mt-0.5">{hrAssessment.education.institution}</p>
-          )}
-          <div className="flex flex-wrap gap-1.5 mt-2">
-            {hrAssessment?.education?.institution_tier && (
-              <span className="bg-white border border-gray-100 text-xs text-[#606163] px-2 py-0.5 rounded">{hrAssessment.education.institution_tier}</span>
-            )}
-            {hrAssessment?.education?.relevance && (
-              <span className="bg-white border border-gray-100 text-xs text-[#606163] px-2 py-0.5 rounded">relevance: {hrAssessment.education.relevance}</span>
-            )}
-          </div>
-          {hrAssessment?.education?.graduation_year && (
-            <p className="text-xs text-[#A6A7A8] mt-1">Graduated {hrAssessment.education.graduation_year}</p>
-          )}
-        </div>
-
-        {/* Career Trajectory */}
-        <div className="bg-[#F7F8F9] rounded-xl p-4">
-          <p className="text-xs uppercase text-[#A6A7A8] font-semibold mb-2">Career Trajectory</p>
-          <div className="flex items-center gap-2">
-            {directionIcon(hrAssessment?.trajectory?.direction)}
-            <p className="text-sm font-medium text-[#17181A]">
-              {hrAssessment?.trajectory?.direction?.replace(/-/g, ' ') || 'lateral'}
-            </p>
-          </div>
-          {hrAssessment?.trajectory?.risk && (
-            <span className={`inline-block mt-2 text-xs px-2 py-0.5 rounded ${riskColor(hrAssessment.trajectory.risk)}`}>
-              {hrAssessment.trajectory.risk}
-            </span>
-          )}
-        </div>
-
-        {/* Location */}
-        <div className="bg-[#F7F8F9] rounded-xl p-4">
-          <p className="text-xs uppercase text-[#A6A7A8] font-semibold mb-2">Location</p>
-          <p className="text-sm font-medium text-[#17181A]">{candidate.location || 'Unknown'}</p>
-          {hrAssessment?.location?.location_flag && (
-            <span className={`inline-block mt-2 text-xs px-2 py-0.5 rounded ${locFlagColor(hrAssessment.location.location_flag)}`}>
-              {hrAssessment.location.location_flag.replace(/-/g, ' ')}
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   E — FULL INTERVIEW QUESTIONS
-   ═══════════════════════════════════════════════════════════════ */
+type QuestionItem = { question: string; targetClaim: string; rationale?: string; goodAnswer?: string; redFlags?: string }
 
 function InterviewQuestionsSection({ interviewQuestions }: {
   interviewQuestions: { verify: QuestionItem[]; depth: QuestionItem[]; gaps: QuestionItem[] }
 }) {
   const { addToast } = useToast()
-  const [activeTab, setActiveTab] = useState<'verify' | 'depth' | 'gaps'>('verify')
   const [copied, setCopied] = useState(false)
   const [copiedQ, setCopiedQ] = useState<number | null>(null)
 
   const all = [...interviewQuestions.verify, ...interviewQuestions.depth, ...interviewQuestions.gaps]
-  const activeQuestions = interviewQuestions[activeTab]
 
   const handleCopyAll = () => {
     navigator.clipboard.writeText(all.map((q) => q.question).join('\n\n'))
@@ -510,51 +595,56 @@ function InterviewQuestionsSection({ interviewQuestions }: {
     setTimeout(() => setCopiedQ(null), 2000)
   }
 
-  const tabs: Array<{ key: 'verify' | 'depth' | 'gaps'; label: string; count: number }> = [
-    { key: 'verify', label: 'Verify', count: interviewQuestions.verify.length },
-    { key: 'depth', label: 'Depth', count: interviewQuestions.depth.length },
-    { key: 'gaps', label: 'Gaps', count: interviewQuestions.gaps.length },
+  const categories: Array<{ key: string; label: string; items: QuestionItem[]; offset: number }> = [
+    { key: 'verification', label: 'Verification', items: interviewQuestions.verify, offset: 0 },
+    { key: 'depth', label: 'Depth', items: interviewQuestions.depth, offset: 100 },
+    { key: 'gaps', label: 'Gaps', items: interviewQuestions.gaps, offset: 200 },
   ]
 
   return (
     <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-heading font-semibold text-[#17181A]">Interview Questions</h2>
+        <h2 className="text-base font-semibold text-[#17181A]">Interview Questions</h2>
         <button onClick={handleCopyAll}
           className="p-2 rounded-lg text-[#606163] hover:text-[#17181A] hover:bg-[#F7F8F9] transition-all flex items-center gap-1.5 text-xs">
           {copied ? <Check size={14} className="text-[#059669]" /> : <Copy size={14} />}
-          {copied ? 'Copied' : 'Copy All Questions'}
+          {copied ? 'Copied' : `Copy all ${all.length}`}
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-4 border-b border-gray-100 mb-4">
-        {tabs.map((tab) => (
-          <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-            className={`pb-2 text-sm font-medium transition-all border-b-2 ${activeTab === tab.key ? 'text-[#3353E3] border-[#3353E3] font-semibold' : 'text-[#606163] border-transparent hover:text-[#17181A]'}`}>
-            {tab.label} ({tab.count})
-          </button>
+      <div className="space-y-6">
+        {categories.map((cat) => (
+          <div key={cat.key}>
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8]">
+                {cat.label}
+              </span>
+              <span className="text-xs text-[#A6A7A8]">{cat.items.length} questions</span>
+            </div>
+            {cat.items.length === 0 ? (
+              <p className="text-sm text-[#A6A7A8] text-center py-2">No questions in this category.</p>
+            ) : (
+              <div className="space-y-3">
+                {cat.items.map((q, i) => {
+                  const globalIdx = cat.offset + i
+                  return (
+                    <EvidenceQuestionCard
+                      key={globalIdx}
+                      question={q}
+                      index={globalIdx}
+                      copiedQuestion={copiedQ}
+                      onCopy={() => handleCopyQ(globalIdx, q.question)}
+                    />
+                  )
+                })}
+              </div>
+            )}
+          </div>
         ))}
-      </div>
-
-      {/* Questions */}
-      <div className="space-y-3">
-        {activeQuestions.map((q, i) => {
-          const globalIdx = activeTab === 'verify' ? i : activeTab === 'depth' ? 100 + i : 200 + i
-          return (
-            <EvidenceQuestionCard key={globalIdx} question={q} index={globalIdx}
-              copiedQuestion={copiedQ} onCopy={() => handleCopyQ(globalIdx, q.question)} />
-          )
-        })}
-        {activeQuestions.length === 0 && (
-          <p className="text-sm text-[#A6A7A8] text-center py-4">No questions in this category.</p>
-        )}
       </div>
     </div>
   )
 }
-
-type QuestionItem = { question: string; targetClaim: string; rationale?: string; goodAnswer?: string; redFlags?: string }
 
 function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
   question: QuestionItem; index: number; copiedQuestion: number | null; onCopy: () => void
@@ -564,11 +654,9 @@ function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
   return (
     <div className="bg-[#F7F8F9] rounded-xl p-4 border border-gray-100">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="bg-[#3353E3]/10 text-[#3353E3] text-xs font-medium px-2 py-0.5 rounded-full">
-            {question.targetClaim}
-          </span>
-        </div>
+        <span className="bg-[#3353E3]/10 text-[#3353E3] text-xs font-medium px-2 py-0.5 rounded-full">
+          {question.targetClaim}
+        </span>
         <button onClick={onCopy}
           className="shrink-0 p-1.5 rounded-lg text-[#A6A7A8] hover:text-[#17181A] hover:bg-white transition-all" title="Copy question">
           {copiedQuestion === index ? <Check size={14} className="text-[#059669]" /> : <Copy size={14} />}
@@ -585,13 +673,13 @@ function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
             <div className="pt-2 space-y-2">
               {question.goodAnswer && (
                 <div>
-                  <p className="text-xs font-semibold text-[#606163] uppercase">What good looks like:</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8]">What good looks like</p>
                   <p className="text-xs text-[#606163] mt-1">{question.goodAnswer}</p>
                 </div>
               )}
               {question.redFlags && (
                 <div>
-                  <p className="text-xs font-semibold text-[#606163] uppercase">Red flags:</p>
+                  <p className="text-xs font-bold uppercase tracking-widest text-[#A6A7A8]">Red flags</p>
                   <p className="text-xs text-[#EF4444] mt-1">{question.redFlags}</p>
                 </div>
               )}
@@ -604,49 +692,202 @@ function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   F — CONSISTENCY FLAGS
+   GITHUB PROFILE (Right Sidebar)
    ═══════════════════════════════════════════════════════════════ */
 
-function ConsistencySection({ report }: {
-  report: { has_critical_flags?: boolean; overall_credibility?: number; flags?: Array<{ severity?: string; flag_type?: string; description?: string; affected_criteria?: string[] }> }
+function GitHubProfileSection({ githubNotProvided, confirmed, unverifiable, contradicted, githubSignals, languageProfile, githubUrl }: {
+  githubNotProvided: boolean
+  confirmed: ValidationResult[]
+  unverifiable: ValidationResult[]
+  contradicted: ValidationResult[]
+  githubSignals: Record<string, unknown>
+  languageProfile: Record<string, unknown>
+  githubUrl: string | null
 }) {
+  if (githubNotProvided) {
+    return (
+      <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+        <h2 className="text-base font-semibold text-[#17181A] mb-4">GitHub Profile</h2>
+        <div className="text-center py-6">
+          <ExternalLink size={28} className="mx-auto text-[#A6A7A8] mb-2" />
+          <p className="text-sm text-[#A6A7A8]">No GitHub profile provided</p>
+          <p className="text-xs text-[#A6A7A8] mt-1">Scored on resume only</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Derive language percentages
+  const langEntries = Object.entries(languageProfile)
+  const langValues = langEntries.map(([name, val]) => ({
+    name,
+    value: typeof val === 'number' ? val : Number((val as Record<string, unknown>)?.bytes || (val as Record<string, unknown>)?.repo_count || 0),
+  }))
+  const langTotal = langValues.reduce((s, l) => s + l.value, 0)
+  const langBars = langValues
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 5)
+    .map((l) => ({ name: l.name, pct: langTotal > 0 ? Math.round((l.value / langTotal) * 100) : 0 }))
+
+  const langBarColors = ['#3353E3', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444']
+
+  const commits = Number(githubSignals['commits_last_90_days'] || 0)
+  const repos = Number(githubSignals['original_repos'] || 0)
+  const accountAge = String(githubSignals['account_age_years'] || '0')
+
   return (
-    <div className="bg-[#EF4444]/5 rounded-2xl border border-[#EF4444]/20 p-6">
-      <div className="flex items-center gap-2 mb-3">
-        <AlertTriangle size={18} className="text-[#EF4444]" />
-        <h2 className="text-heading font-semibold text-[#EF4444]">Consistency Flags</h2>
+    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-base font-semibold text-[#17181A]">GitHub Profile</h2>
+        {githubUrl && (
+          <a
+            href={githubUrl.startsWith('http') ? githubUrl : `https://github.com/${githubUrl}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-[#3353E3] hover:underline flex items-center gap-1"
+          >
+            View <ExternalLink size={12} />
+          </a>
+        )}
       </div>
 
-      {report.overall_credibility != null && (
-        <p className="text-sm text-[#17181A] mb-4">
-          Overall credibility score: <span className="font-bold">{Math.round(report.overall_credibility * 100)}%</span>
-        </p>
+      {/* Languages */}
+      {langBars.length > 0 && (
+        <div className="mb-4">
+          <p className="text-xs font-medium text-[#A6A7A8] mb-2">Languages</p>
+          <div className="space-y-2">
+            {langBars.map((lang, i) => (
+              <div key={lang.name} className="flex items-center gap-3">
+                <span className="text-xs text-[#17181A] w-20 shrink-0 truncate">{lang.name}</span>
+                <div className="flex-1 h-2 rounded-full bg-[#F7F8F9] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{ width: `${lang.pct}%`, backgroundColor: langBarColors[i % langBarColors.length] }}
+                  />
+                </div>
+                <span className="text-xs text-[#A6A7A8] w-8 text-right shrink-0">{lang.pct}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
-      <div className="space-y-2">
-        {(report.flags || []).map((flag, idx) => {
-          const severityColor = flag.severity?.toUpperCase() === 'HIGH'
-            ? 'bg-[#EF4444]/10 text-[#EF4444]'
-            : 'bg-[#F59E0B]/10 text-[#D97706]'
-          const typeLabel = (flag.flag_type || 'unknown').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+      {/* Activity */}
+      <div className="mb-4">
+        <p className="text-xs font-medium text-[#A6A7A8] mb-1">Activity</p>
+        <p className="text-sm text-[#17181A]">{commits} commits &middot; last 90 days</p>
+        <p className="text-sm text-[#17181A]">{repos} repos &middot; {accountAge}yr account</p>
+      </div>
 
-          return (
-            <div key={idx} className="bg-white rounded-xl p-4 border border-[#EF4444]/10">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={`text-xs font-medium px-2 py-0.5 rounded ${severityColor}`}>{flag.severity?.toUpperCase()}</span>
-                <span className="text-sm font-medium text-[#17181A]">{typeLabel}</span>
-              </div>
-              {flag.description && <p className="text-sm text-[#606163] mt-1">{flag.description}</p>}
-              {flag.affected_criteria && flag.affected_criteria.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-2">
-                  {flag.affected_criteria.map((c, i) => (
-                    <span key={i} className="bg-[#F7F8F9] text-[#606163] text-xs px-2 py-0.5 rounded">{c}</span>
-                  ))}
-                </div>
-              )}
+      {/* Validation summary */}
+      <div>
+        <p className="text-xs font-medium text-[#A6A7A8] mb-2">Validation</p>
+        <div className="space-y-1.5">
+          {confirmed.length > 0 && (
+            <div className="flex items-center gap-2">
+              <CheckCircle2 size={14} className="text-[#10B981]" />
+              <span className="text-sm text-[#17181A]">{confirmed.length} confirmed</span>
             </div>
-          )
-        })}
+          )}
+          {contradicted.length > 0 && (
+            <div className="flex items-center gap-2">
+              <XCircle size={14} className="text-[#EF4444]" />
+              <span className="text-sm text-[#17181A]">{contradicted.length} contradicted</span>
+            </div>
+          )}
+          {unverifiable.length > 0 && (
+            <div className="flex items-center gap-2">
+              <HelpCircle size={14} className="text-[#A6A7A8]" />
+              <span className="text-sm text-[#17181A]">{unverifiable.length} unverifiable</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   HR ASSESSMENT (Right Sidebar)
+   ═══════════════════════════════════════════════════════════════ */
+
+function HRAssessmentSection({ hrAssessment, hrContribution, candidate }: {
+  hrAssessment: Candidate['hr_assessment']
+  hrContribution: number
+  candidate: Candidate
+}) {
+  const exp = hrAssessment?.experience
+  const edu = hrAssessment?.education
+  const traj = hrAssessment?.trajectory
+  const loc = hrAssessment?.location
+
+  return (
+    <div className="bg-white rounded-2xl shadow-card border border-gray-100 p-6">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-base font-semibold text-[#17181A]">HR Assessment</h2>
+        {hrContribution > 0 && (
+          <span className="bg-[#10B981]/10 text-[#059669] text-xs px-2 py-0.5 rounded-full font-medium">+{hrContribution} pts</span>
+        )}
+      </div>
+
+      <div className="space-y-4">
+        {/* Experience */}
+        <div>
+          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Experience</p>
+          <p className="text-sm font-semibold text-[#17181A]">
+            {[
+              candidate.years ? `${candidate.years}yr` : null,
+              exp?.company_quality ? `${exp.company_quality} companies` : null,
+              exp?.seniority_progression ? `${exp.seniority_progression} progression` : null,
+              exp?.recent_role_relevance ? `${exp.recent_role_relevance} relevance` : null,
+            ].filter(Boolean).join(' \u00B7 ') || 'Not available'}
+          </p>
+          {exp?.employment_gaps && exp.employment_gaps !== 'none' && (
+            <p className="text-xs text-[#D97706] mt-0.5">Gaps: {exp.employment_gaps}</p>
+          )}
+        </div>
+
+        {/* Education */}
+        <div>
+          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Education</p>
+          <p className="text-sm font-semibold text-[#17181A]">
+            {edu?.degree || candidate.education || 'Unknown'}
+          </p>
+          <p className="text-sm text-[#606163]">
+            {[
+              edu?.institution,
+              edu?.institution_tier,
+              edu?.graduation_year,
+            ].filter(Boolean).join(' \u00B7 ')}
+          </p>
+        </div>
+
+        {/* Trajectory */}
+        <div>
+          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Trajectory</p>
+          <div className="flex items-center gap-2">
+            {directionIcon(traj?.direction)}
+            <span className="text-sm font-semibold text-[#17181A]">
+              {traj?.direction?.replace(/-/g, ' ') || 'Lateral'}
+            </span>
+            {traj?.risk && (
+              <span className={`text-xs px-2 py-0.5 rounded ${riskColor(traj.risk)}`}>
+                {traj.risk}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Location */}
+        <div>
+          <p className="text-xs font-medium text-[#A6A7A8] mb-1">Location</p>
+          <p className="text-sm font-semibold text-[#17181A]">
+            {candidate.location || 'Unknown'}
+            {loc?.location_flag && loc.location_flag !== 'none' && (
+              <span className="text-[#606163] font-normal"> &middot; {loc.location_flag.replace(/-/g, ' ')}</span>
+            )}
+          </p>
+        </div>
       </div>
     </div>
   )

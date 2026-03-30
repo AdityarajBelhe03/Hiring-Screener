@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { useScroll, useTransform, motion } from 'framer-motion'
 import { useRef } from 'react'
-import { ArrowRight, CheckCircle2, Github, Lightbulb, AlertTriangle, Zap, Target, GitBranch, FileText, CheckCircle, Upload } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Lightbulb } from 'lucide-react'
+import { HoverBorderGradient } from '@/components/ui/hover-border-gradient'
 import { Navbar } from '@/components/hire-signal/navbar'
 import { ScoreDisplay } from '@/components/hire-signal/score-display'
 import { SkillBadge } from '@/components/hire-signal/skill-badge'
@@ -12,76 +12,79 @@ import { RecommendationBadge } from '@/components/hire-signal/recommendation-bad
 import { PageTransition } from '@/components/hire-signal/page-transition'
 import { ScrollReveal } from '@/components/hire-signal/scroll-reveal'
 import { HeroParallax } from '@/components/hire-signal/hero-parallax'
+import { VerticalCarousel } from '@/components/hire-signal/vertical-carousel'
 import { TypewriterEffect } from '@/components/ui/typewriter-effect'
 import { AuroraBackground } from '@/components/ui/aurora-background'
 import { Timeline } from '@/components/ui/timeline'
+import type { Recommendation } from '@/lib/types'
 
-function ParallaxScoreCard() {
-  const ref = useRef(null)
-  const { scrollY } = useScroll({
-    target: ref,
-    offset: ['0 1', '1.33 1'],
-  })
+interface CandidateCardData {
+  key: string
+  name: string
+  role: string
+  score: number
+  tech: number
+  meta: number
+  skills: [string, string, string]
+  rec: Recommendation
+  insight: string
+}
 
-  // Parallax effect: moves slower than scroll, creating depth
-  const y = useTransform(scrollY, [0, 500], [0, 80])
-  const opacity = useTransform(scrollY, [0, 300, 600], [1, 1, 0.8])
+const CANDIDATE_DATA: CandidateCardData[] = [
+  { key: 'mani', name: 'Mani Pal', role: 'Founding Engineer', score: 73, tech: 68, meta: 78, skills: ['TypeScript', 'Node.js', 'Redis'], rec: 'Prioritise', insight: 'Founding Engineer, $2M+ volume' },
+  { key: 'priya', name: 'Priya Nair', role: 'Senior SWE', score: 81, tech: 79, meta: 83, skills: ['React', 'Go', 'Docker'], rec: 'Prioritise', insight: 'Led 3 production migrations in 18mo' },
+  { key: 'rohan', name: 'Rohan Mehta', role: 'Founding Eng', score: 88, tech: 85, meta: 91, skills: ['TypeScript', 'Rust', 'K8s'], rec: 'Prioritise', insight: 'Open-source maintainer, 2k+ stars' },
+  { key: 'james', name: 'James Okafor', role: 'Backend Eng', score: 74, tech: 72, meta: 76, skills: ['Node.js', 'Postgres', 'Redis'], rec: 'Consider', insight: 'Strong DB optimization background' },
+  { key: 'sofia', name: 'Sofia Reyes', role: 'ML Engineer', score: 55, tech: 58, meta: 52, skills: ['Python', 'TensorFlow', 'SQL'], rec: 'Probe Before Deciding', insight: 'Research focus, limited production exp' },
+  { key: 'clara', name: 'Clara Schmidt', role: 'Staff Eng', score: 91, tech: 93, meta: 89, skills: ['TypeScript', 'GraphQL', 'AWS'], rec: 'Prioritise', insight: 'Scaled API to 10M req/day' },
+]
 
+function CandidateCard({ c }: { c: CandidateCardData }) {
   return (
-    <motion.div
-      ref={ref}
-      style={{ y, opacity }}
-      className="lg:col-span-2 flex justify-center relative"
+    <div
+      className="bg-white rounded-[24px] p-6 w-full max-w-[340px] mx-auto border border-gray-100"
+      style={{ boxShadow: '0 20px 40px rgba(0,0,0,0.12)' }}
     >
-      <div className="bg-white shadow-card-lg rounded-[24px] p-8 w-full max-w-[340px] border border-gray-100 relative" style={{ boxShadow: '0 20px 40px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.08)' }}>
-        <div className="absolute -inset-4 bg-[#3353E3]/5 rounded-[32px] blur-2xl -z-10" />
-        <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <p className="text-lg font-semibold text-[#17181A]">{c.name}</p>
+          <p className="text-xs text-[#A6A7A8]">{c.role}</p>
+        </div>
+        <RecommendationBadge recommendation={c.rec} />
+      </div>
+      <div className="flex items-center gap-5 mb-5">
+        <ScoreDisplay score={c.score} size="lg" />
+        <div className="flex-1 space-y-2">
           <div>
-            <p className="text-lg font-semibold text-[#17181A]">Mani Pal</p>
-            <p className="text-xs text-[#A6A7A8]">Founding Engineer</p>
-          </div>
-          <RecommendationBadge recommendation="Prioritise" />
-        </div>
-        <div className="flex items-center gap-5 mb-5">
-          <ScoreDisplay score={73} size="lg" />
-          <div className="flex-1 space-y-2">
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-[#606163]">Technical</span>
-                <span className="font-medium text-[#17181A]">68</span>
-              </div>
-              <div className="h-1.5 bg-[#F7F8F9] rounded-full overflow-hidden">
-                <div className="h-full bg-[#3353E3] rounded-full" style={{ width: '68%' }} />
-              </div>
+            <div className="flex justify-between text-xs mb-1">
+              <span className="text-[#606163]">Technical</span>
+              <span className="font-medium text-[#17181A]">{c.tech}</span>
             </div>
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-[#606163]">Meta</span>
-                <span className="font-medium text-[#17181A]">78</span>
-              </div>
-              <div className="h-1.5 bg-[#F7F8F9] rounded-full overflow-hidden">
-                <div className="h-full bg-[#3353E3] rounded-full" style={{ width: '78%' }} />
-              </div>
+            <div className="h-1.5 bg-[#F7F8F9] rounded-full overflow-hidden">
+              <div className="h-full bg-[#3353E3] rounded-full" style={{ width: `${c.tech}%` }} />
             </div>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5 mb-4">
-          <SkillBadge skill="TypeScript" status="CONFIRMED" />
-          <SkillBadge skill="Node.js" status="CONFIRMED" />
-          <SkillBadge skill="Redis" status="CONFIRMED" />
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-start gap-2 text-sm">
-            <Lightbulb size={14} className="text-[#10B981] mt-0.5 shrink-0" />
-            <span className="text-[#17181A]">Founding Engineer, $2M+ volume</span>
-          </div>
-          <div className="flex items-start gap-2 text-sm">
-            <AlertTriangle size={14} className="text-[#F59E0B] mt-0.5 shrink-0" />
-            <span className="text-[#606163]">Verify TS years vs GitHub evidence</span>
+          <div>
+            <div className="flex justify-between text-xs mb-1">
+              <span className="text-[#606163]">Meta</span>
+              <span className="font-medium text-[#17181A]">{c.meta}</span>
+            </div>
+            <div className="h-1.5 bg-[#F7F8F9] rounded-full overflow-hidden">
+              <div className="h-full bg-[#3353E3] rounded-full" style={{ width: `${c.meta}%` }} />
+            </div>
           </div>
         </div>
       </div>
-    </motion.div>
+      <div className="flex flex-wrap gap-1.5 mb-4">
+        {c.skills.map((s) => (
+          <SkillBadge key={s} skill={s} status="CONFIRMED" />
+        ))}
+      </div>
+      <div className="flex items-start gap-2 text-sm">
+        <Lightbulb size={14} className="text-[#10B981] mt-0.5 shrink-0" />
+        <span className="text-[#17181A]">{c.insight}</span>
+      </div>
+    </div>
   )
 }
 
@@ -139,12 +142,15 @@ export default function LandingPage() {
 
               <ScrollReveal delay={0.24} direction="up">
                 <div className="flex items-center gap-3 mt-8">
-                  <Link
+                  <HoverBorderGradient
+                    as={Link}
                     href="/dashboard"
-                    className="bg-[#3353E3] text-white hover:bg-[#2842C8] hover:shadow-md active:scale-[0.98] px-8 py-4 rounded-xl font-bold text-base transition-all flex items-center justify-center gap-2"
+                    containerClassName="rounded-xl"
+                    className="bg-[#3353E3] text-white px-8 py-4 rounded-xl font-bold text-base flex items-center gap-2"
+                    duration={1.5}
                   >
                     Get Started Free <ArrowRight size={18} />
-                  </Link>
+                  </HoverBorderGradient>
                 </div>
               </ScrollReveal>
 
@@ -165,8 +171,17 @@ export default function LandingPage() {
               </ScrollReveal>
             </div>
 
-            {/* Right column — parallax score card */}
-            <ParallaxScoreCard />
+            {/* Right column — rotating candidate carousel */}
+            <div className="lg:col-span-2 flex justify-center items-center">
+              <div className="w-full max-w-[360px]">
+                <VerticalCarousel
+                  slides={CANDIDATE_DATA.map((c) => ({
+                    key: c.key,
+                    content: <CandidateCard c={c} />,
+                  }))}
+                />
+              </div>
+            </div>
           </div>
           </section>
         </AuroraBackground>
@@ -337,15 +352,26 @@ export default function LandingPage() {
                   Join hundreds of engineering managers using AI to build their dream teams faster.
                 </p>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4 relative z-10">
-                  <Link 
-                    href="/dashboard"
-                    className="w-full sm:w-auto bg-white text-[#3353E3] hover:bg-gray-50 px-8 py-4 rounded-xl font-bold text-base transition-all flex items-center justify-center gap-2"
-                  >
-                    Get Started Free <ArrowRight size={18} />
-                  </Link>
-                  <button className="w-full sm:w-auto bg-blue-600/50 text-white border border-blue-400/30 hover:bg-blue-600/70 px-8 py-4 rounded-xl font-bold text-base transition-all">
-                    Talk to Sales
-                  </button>
+                  <div className="w-full sm:w-auto">
+                    <HoverBorderGradient
+                      as={Link}
+                      href="/dashboard"
+                      containerClassName="rounded-xl"
+                      className="bg-white text-[#3353E3] px-8 py-4 rounded-xl font-bold text-base flex items-center gap-2"
+                      duration={1.5}
+                    >
+                      Get Started Free <ArrowRight size={18} />
+                    </HoverBorderGradient>
+                  </div>
+                  <div className="w-full sm:w-auto">
+                    <HoverBorderGradient
+                      containerClassName="rounded-xl"
+                      className="bg-[#3353E3]/50 text-white px-8 py-4 rounded-xl font-bold text-base"
+                      duration={1.5}
+                    >
+                      Talk to Sales
+                    </HoverBorderGradient>
+                  </div>
                 </div>
               </div>
             </ScrollReveal>

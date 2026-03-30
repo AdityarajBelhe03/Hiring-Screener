@@ -57,7 +57,7 @@ export function Navbar() {
       <div className="max-w-[1280px] mx-auto px-6 h-full flex items-center justify-between">
         
         {/* Left side: Logo + Brand */}
-        <Link href="/dashboard" className="hs-nav-link flex items-center gap-2 group">
+        <Link href="/" className="hs-nav-link flex items-center gap-2 group">
           <div className="w-[28px] h-[28px] bg-[#3353E3] rounded-lg flex items-center justify-center transition-transform group-hover:scale-105 active:scale-95">
             <span className="text-white font-bold text-sm">H</span>
           </div>
