@@ -61,6 +61,10 @@ class ResumeClaims(BaseModel):
         None,
         description="The candidate's GitHub URL or username extracted from the resume.",
     )
+    linkedin_url: str | None = Field(
+        None,
+        description="The candidate's LinkedIn profile URL extracted from the resume.",
+    )
     skills: list[Skill] = []
     companies: list[Company] = []
     projects: list[Project] = []

@@ -2219,7 +2219,10 @@ async def write_candidate_result(state: CandidateState):
     if not isinstance(hire_recommendation_points, list):
         hire_recommendation_points = []
 
-    linkedin_url = chain3a_output.get("linkedin_url") or None
+    # Priority: resume heuristic (most reliable) → Chain3A LLM → GitHub README
+    linkedin_url = (parsed_claims or {}).get("linkedin_url") or None
+    if not linkedin_url:
+        linkedin_url = chain3a_output.get("linkedin_url") or None
     if not linkedin_url:
         _linkedin_pattern = re.compile(r'linkedin\.com/in/[a-zA-Z0-9\-]+')
         for _readme in (state.get("github_signals") or {}).get("recent_readmes") or []:

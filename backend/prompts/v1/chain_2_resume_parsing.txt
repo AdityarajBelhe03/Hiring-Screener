@@ -80,6 +80,7 @@ SKILL EXTRACTION RULES:
 PROJECT EXTRACTION RULES:
 - Extract EVERY named project in the resume. Do NOT stop after the first project.
 - Projects section is strong evidence. Do not skip it.
+- For `description`: write 1-2 sentences covering what was built, key technical decisions, and any measurable outcomes (e.g. "50K+ daily orders", "99.9% uptime"). Include domain-specific terms (e.g. "AI intent detection", "event-driven", "distributed"). Do NOT leave description empty.
 - If a project description mentions technologies, include them in `technologies`.
 - If technologies are implied by adjacent bullet points, include them.
 - Prefer named projects over generic "worked on multiple projects" statements.

@@ -157,6 +157,29 @@ def _extract_best_email(text: str) -> str:
     return matches[0] if matches else "unknown@example.local"
 
 
+def _extract_best_linkedin_url(text: str) -> str | None:
+    if not text:
+        return None
+
+    # Full URL first (most reliable)
+    url_match = re.search(
+        r"https?://(?:www\.)?linkedin\.com/in/[A-Za-z0-9_.-]+",
+        text, re.IGNORECASE
+    )
+    if url_match:
+        return url_match.group(0).rstrip(").,]}")
+
+    # Without scheme
+    bare_match = re.search(
+        r"\blinkedin\.com/in/([A-Za-z0-9_.-]+)",
+        text, re.IGNORECASE
+    )
+    if bare_match:
+        return f"https://www.linkedin.com/in/{bare_match.group(1)}"
+
+    return None
+
+
 def _extract_best_github_url(text: str) -> str | None:
     if not text:
         return None
@@ -320,6 +343,7 @@ def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
         "name": _extract_name_from_resume(text),
         "email": _extract_best_email(text),
         "github_url": _extract_best_github_url(text),
+        "linkedin_url": _extract_best_linkedin_url(text),
         "skills": skills[:30],
         "companies": companies,
         "projects": [],
@@ -338,6 +362,9 @@ def _normalize_resume_claims_payload(data: dict) -> dict:
 
     if payload.get("github_url") in ("", "null", "None"):
         payload["github_url"] = None
+
+    if payload.get("linkedin_url") in ("", "null", "None"):
+        payload["linkedin_url"] = None
 
     for key in ("skills", "companies", "projects", "education"):
         payload[key] = _coerce_list_field(payload.get(key))
@@ -543,9 +570,17 @@ async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
             if rescued:
                 print(f"[CHAIN2] Partial rescue: heuristic filled in {', '.join(rescued)}")
 
+    # Always extract LinkedIn via regex — more reliable than LLM for structured contact info
+    heuristic_linkedin = _extract_best_linkedin_url(resume_text)
+    if heuristic_linkedin:
+        normalized["linkedin_url"] = heuristic_linkedin
+    elif not normalized.get("linkedin_url"):
+        normalized["linkedin_url"] = None
+
     print(
         "[CHAIN2] Parsed claims "
         f"(skills={len(normalized.get('skills', []))}, companies={len(normalized.get('companies', []))}, "
         f"projects={len(normalized.get('projects', []))}, education={len(normalized.get('education', []))})"
+        f"{', linkedin=' + normalized['linkedin_url'] if normalized.get('linkedin_url') else ''}"
     )
     return ResumeClaims.model_validate(normalized)

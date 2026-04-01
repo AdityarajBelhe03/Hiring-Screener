@@ -52,6 +52,15 @@ function fallbackStructuredQuestions(flat: string[] | undefined): InterviewQuest
   }
 }
 
+function renderBold(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g)
+  return parts.map((part, i) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : part
+  )
+}
+
 function scoreColor(score: number): string {
   if (score >= 75) return 'text-success'
   if (score >= 55) return 'text-primary'
@@ -358,7 +367,7 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
                         {isPositive ? '✓' : '✗'}
                       </span>
                       <span className="text-sm text-foreground leading-relaxed">
-                        {point.replace(/^[✓✗]\s*/, '')}
+                        {renderBold(point.replace(/^[✓✗]\s*/, ''))}
                       </span>
                     </li>
                   )
@@ -587,7 +596,7 @@ function QuestionCard({ question, index, copiedQuestion, onCopy }: {
   return (
     <div className="bg-background rounded-xl p-4 border border-border">
       <div className="flex items-start justify-between gap-2">
-        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-0.5 rounded-full">
+        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-1 rounded-lg line-clamp-2">
           {question.targetClaim}
         </span>
         <button onClick={onCopy}

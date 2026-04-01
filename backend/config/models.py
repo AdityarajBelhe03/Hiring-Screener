@@ -9,10 +9,14 @@ from services.token_budget import groq_token_budget
 
 load_dotenv()
 
-def _build_gemini_llm(temperature: float) -> ChatOpenAI:
+def _build_gemini_llm(temperature: float, max_tokens: int | None = None) -> ChatOpenAI:
     """
     Build Gemini LLM client via OpenAI-compatible endpoint. Called lazily on first use.
     This ensures GEMINI_API_KEY is available from Cloud Run secrets.
+
+    NOTE: gemini-2.5-flash uses dynamic thinking by default. Thinking tokens count
+    against max_tokens, so the effective output budget is lower than the raw number.
+    Chain 2 (resume parsing) uses a higher limit to avoid JSON truncation on long resumes.
     """
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
@@ -21,18 +25,19 @@ def _build_gemini_llm(temperature: float) -> ChatOpenAI:
             "Check Cloud Run secrets configuration — "
             "ensure GEMINI_API_KEY is referenced as a secret env var."
         )
-    
+
     base_url = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
     model = os.environ.get("GEMINI_MODEL_NAME", "gemini-2.5-flash")
-    
+    default_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "8000"))
+
     return ChatOpenAI(
         model=model,
         api_key=api_key,
         base_url=base_url,
         temperature=temperature,
         max_retries=1,
-        request_timeout=60,
-        max_tokens=5000,
+        request_timeout=120,
+        max_tokens=max_tokens if max_tokens is not None else default_max_tokens,
     )
 
 _CHAIN_1_LLM = None
@@ -49,10 +54,18 @@ def _get_llm(cache_attr: str, temperature: float) -> ChatOpenAI:
     return globals()[cache_attr]
 
 def get_chain_1_llm() -> ChatOpenAI: return _get_llm("_CHAIN_1_LLM", temperature=0.1)
-def get_chain_2_llm() -> ChatOpenAI: return _get_llm("_CHAIN_2_LLM", temperature=0.1)
 def get_chain_3a_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3A_LLM", temperature=0.3)
 def get_chain_3b_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3B_LLM", temperature=0.3)
 def get_chain_4_llm() -> ChatOpenAI: return _get_llm("_CHAIN_4_LLM", temperature=0.1)
+
+def get_chain_2_llm() -> ChatOpenAI:
+    # Chain 2 parses a full resume into JSON. gemini-2.5-flash thinking tokens eat into
+    # max_tokens, so we give it a large dedicated budget to prevent truncation on long resumes.
+    chain2_max = int(os.environ.get("CHAIN2_MAX_TOKENS", "24000"))
+    global _CHAIN_2_LLM
+    if _CHAIN_2_LLM is None:
+        _CHAIN_2_LLM = _build_gemini_llm(temperature=0.1, max_tokens=chain2_max)
+    return _CHAIN_2_LLM
 
 from langchain_core.runnables import Runnable
 
