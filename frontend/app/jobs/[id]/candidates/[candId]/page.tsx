@@ -241,7 +241,6 @@ export default function CandidateDetailPage() {
                   <EvidenceView
                     candidate={candidate}
                     backendResult={backendResult}
-                    onBack={() => setView('decision')}
                   />
                 ) : (
                   <ResumeView resumeUrl={candidate.resume_url} candidateName={candidate.name} />
@@ -596,7 +595,7 @@ function QuestionCard({ question, index, copiedQuestion, onCopy }: {
   return (
     <div className="bg-background rounded-xl p-4 border border-border">
       <div className="flex items-start justify-between gap-2">
-        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-1 rounded-lg line-clamp-2">
+        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-1 rounded-lg">
           {question.targetClaim}
         </span>
         <button onClick={onCopy}

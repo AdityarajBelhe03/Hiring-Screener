@@ -74,14 +74,13 @@ function toScore(val: number | undefined | null): number {
 interface EvidenceViewProps {
   candidate: Candidate
   backendResult: BackendCandidateResult | null
-  onBack: () => void
 }
 
 /* ═══════════════════════════════════════════════════════════════
    EVIDENCE VIEW
    ═══════════════════════════════════════════════════════════════ */
 
-export function EvidenceView({ candidate, backendResult, onBack }: EvidenceViewProps) {
+export function EvidenceView({ candidate, backendResult }: EvidenceViewProps) {
   const br = backendResult
   const techCriteria = (br?.technical_criteria || candidate.technical_criteria || [])
     .filter((c) => (c?.criterion_type || 'technical') === 'technical')
@@ -654,7 +653,7 @@ function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
   return (
     <div className="bg-background rounded-xl p-4 border border-border">
       <div className="flex items-start justify-between gap-2">
-        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-1 rounded-lg line-clamp-2">
+        <span className="bg-primary/10 text-primary text-xs font-medium px-2 py-1 rounded-lg">
           {question.targetClaim}
         </span>
         <button onClick={onCopy}
