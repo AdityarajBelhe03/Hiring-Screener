@@ -18,6 +18,8 @@ import {
   Calendar,
   Loader2,
   ExternalLink,
+  FileText,
+  Linkedin,
 } from 'lucide-react'
 
 import { Navbar } from '@/components/hire-signal/navbar'
@@ -67,7 +69,7 @@ export default function CandidateDetailPage() {
   const candId = params.candId as string
   const { addToast } = useToast()
 
-  const [view, setView] = useState<'decision' | 'evidence'>('decision')
+  const [view, setView] = useState<'decision' | 'evidence' | 'resume'>('decision')
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [backendResult, setBackendResult] = useState<BackendCandidateResult | null>(null)
   const [allCandidates, setAllCandidates] = useState<Candidate[]>([])
@@ -211,6 +213,12 @@ export default function CandidateDetailPage() {
               >
                 Full Breakdown
               </button>
+              <button
+                onClick={() => setView('resume')}
+                className={`pb-2 text-sm font-medium transition-all border-b-2 ${view === 'resume' ? 'text-primary border-primary font-semibold' : 'text-muted-foreground border-transparent hover:text-foreground'}`}
+              >
+                Resume
+              </button>
             </div>
           </div>
 
@@ -220,12 +228,14 @@ export default function CandidateDetailPage() {
               <ViewTransition viewKey={view}>
                 {view === 'decision' ? (
                   <DecisionView candidate={candidate} backendResult={backendResult} setView={setView} jobId={jobId} />
-                ) : (
+                ) : view === 'evidence' ? (
                   <EvidenceView
                     candidate={candidate}
                     backendResult={backendResult}
                     onBack={() => setView('decision')}
                   />
+                ) : (
+                  <ResumeView resumeUrl={candidate.resume_url} candidateName={candidate.name} />
                 )}
               </ViewTransition>
             </div>
@@ -260,7 +270,11 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
     candidate.interview_questions_structured ||
     fallbackStructuredQuestions(candidate.interview_questions)
   const interviewQuestions = toInterviewQuestionTabs(structuredQuestions)
-  const verifyQuestions = interviewQuestions.verify.slice(0, 3)
+  const upfrontQuestions = [
+    ...interviewQuestions.verify,
+    ...interviewQuestions.depth,
+    ...interviewQuestions.gaps,
+  ].slice(0, 3)
 
   const scoringPath = br?.scoring_path === 'github_and_text' ? 'github_and_text' : 'text_only'
   const isGithubPath = scoringPath === 'github_and_text'
@@ -302,15 +316,55 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
       <div className="space-y-4">
         {/* A. VERDICT CARD */}
         <div className="bg-card rounded-2xl shadow-card border border-border p-6">
-          <div className="flex items-center gap-3 mb-2">
+          <div className="flex items-center gap-3 mb-3">
             <span className={`text-2xl font-bold ${recColor}`}>{candidate.recommendation}</span>
             <RecommendationBadge recommendation={candidate.recommendation} />
           </div>
-          {standoutSignals[0] && (
-            <p className="text-base text-foreground font-medium mt-2">{standoutSignals[0]}</p>
+
+          {/* Tier-aware primary reason — tells the hiring manager WHY upfront */}
+          {candidate.recommendation === 'Probe Before Deciding' && concerns[0] && (
+            <div className="mb-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-destructive mb-1">Key concern</p>
+              <p className="text-base text-foreground font-medium">{concerns[0]}</p>
+            </div>
           )}
-          {poolContext && (
-            <p className="text-sm text-muted-foreground mt-1">{poolContext}</p>
+          {candidate.recommendation === 'Consider' && (
+            <div className="mb-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-warning mb-1">Why consider</p>
+              <p className="text-base text-foreground font-medium">{standoutSignals[0] || poolContext}</p>
+            </div>
+          )}
+          {candidate.recommendation === 'Prioritise' && standoutSignals[0] && (
+            <div className="mb-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-success mb-1">Top signal</p>
+              <p className="text-base text-foreground font-medium">{standoutSignals[0]}</p>
+            </div>
+          )}
+
+
+          {(candidate.hire_recommendation_points?.length ?? 0) > 0 && (
+            <div className="mt-4 pt-4 border-t border-border">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
+                Fit for this role
+              </p>
+              <ul className="space-y-2">
+                {candidate.hire_recommendation_points!.map((point, i) => {
+                  const isPositive = point.startsWith('✓')
+                  return (
+                    <li key={i} className="flex items-start gap-2">
+                      <span className={`text-sm font-bold shrink-0 mt-0.5 ${
+                        isPositive ? 'text-success' : 'text-destructive'
+                      }`}>
+                        {isPositive ? '✓' : '✗'}
+                      </span>
+                      <span className="text-sm text-foreground leading-relaxed">
+                        {point.replace(/^[✓✗]\s*/, '')}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
           )}
         </div>
 
@@ -352,12 +406,12 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
           <p className="text-sm text-muted-foreground mb-4">Start with these verification questions</p>
 
           <div className="space-y-3">
-            {verifyQuestions.map((q, i) => (
+            {upfrontQuestions.map((q, i) => (
               <QuestionCard key={i} question={q} index={i} copiedQuestion={copiedQuestion}
                 onCopy={() => handleCopyQuestion(i, q.question)} />
             ))}
-            {verifyQuestions.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">No verification questions generated.</p>
+            {upfrontQuestions.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">No interview questions generated.</p>
             )}
           </div>
 
@@ -450,6 +504,17 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
                 <a href={candidate.github_url} target="_blank" rel="noopener noreferrer"
                   className="text-sm font-medium text-primary hover:underline flex items-center gap-1">
                   <Github size={12} /> Profile <ExternalLink size={10} />
+                </a>
+              ) : (
+                <p className="text-sm text-muted-foreground">Not provided</p>
+              )}
+            </div>
+            <div>
+              <p className="text-xs uppercase text-muted-foreground font-semibold">LinkedIn</p>
+              {candidate.linkedin_url ? (
+                <a href={candidate.linkedin_url} target="_blank" rel="noopener noreferrer"
+                  className="text-sm font-medium text-primary hover:underline flex items-center gap-1">
+                  <Linkedin size={12} /> Profile <ExternalLink size={10} />
                 </a>
               ) : (
                 <p className="text-sm text-muted-foreground">Not provided</p>
@@ -555,6 +620,66 @@ function QuestionCard({ question, index, copiedQuestion, onCopy }: {
           </AnimatedHeight>
         </Collapsible>
       )}
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESUME VIEW
+   ═══════════════════════════════════════════════════════════════ */
+
+function ResumeView({
+  resumeUrl,
+  candidateName,
+}: {
+  resumeUrl: string | null | undefined
+  candidateName: string
+}) {
+  if (!resumeUrl) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 bg-card rounded-2xl border border-border shadow-card">
+        <div className="w-16 h-16 bg-muted rounded-2xl flex items-center justify-center mb-4">
+          <FileText size={28} className="text-muted-foreground" />
+        </div>
+        <p className="text-base font-semibold text-foreground mb-1">
+          No resume available
+        </p>
+        <p className="text-sm text-muted-foreground">
+          This candidate's PDF was not stored during upload
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-card rounded-2xl border border-border shadow-card overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+        <div>
+          <p className="text-base font-semibold text-foreground">
+            {candidateName}
+          </p>
+          <p className="text-xs text-muted-foreground">Original resume</p>
+        </div>
+        <a
+          href={resumeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+        >
+          <ExternalLink size={14} />
+          Open in new tab
+        </a>
+      </div>
+
+      {/* PDF iframe */}
+      <div className="w-full" style={{ height: 'calc(100vh - 280px)' }}>
+        <iframe
+          src={`${resumeUrl}#toolbar=0&navpanes=0`}
+          className="w-full h-full border-0"
+          title={`${candidateName} resume`}
+        />
+      </div>
     </div>
   )
 }

@@ -221,7 +221,7 @@ function StickyVerdictBar({ score, recommendation, confirmedSkills, standoutSign
         {confirmedSkills.length > 0 && (
           <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             {confirmedSkills.map((skill) => (
-              <span key={skill} className="bg-background text-muted-foreground text-xs px-2 py-0.5 rounded">
+              <span key={skill} className="bg-muted text-foreground text-xs px-2 py-0.5 rounded">
                 {skill}
               </span>
             ))}
@@ -487,14 +487,14 @@ function TechCriterionCard({ criterion }: { criterion: TechnicalCriterionScore &
 
       {/* Evidence explanation */}
       {explanation && (
-        <p className="text-sm text-muted-foreground leading-relaxed mt-2">{explanation}</p>
+        <p className="text-sm text-foreground leading-relaxed mt-2">{explanation}</p>
       )}
 
       {/* Evidence tags */}
       {criterion.key_evidence && criterion.key_evidence.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-2">
           {criterion.key_evidence.map((ev, i) => (
-            <span key={i} className="bg-background text-muted-foreground text-xs px-2 py-0.5 rounded">{ev}</span>
+            <span key={i} className="bg-muted text-foreground text-xs px-2 py-0.5 rounded">{ev}</span>
           ))}
         </div>
       )}
@@ -559,7 +559,7 @@ function MetaCriteriaSection({ criteria, weight }: { criteria: MetaCriterionScor
             <div className="w-full h-2 rounded-full bg-background overflow-hidden mt-2">
               <div className="h-full rounded-full transition-all" style={{ width: `${score}%`, backgroundColor: color }} />
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed mt-2">{evidence}</p>
+            <p className="text-sm text-foreground leading-relaxed mt-2">{evidence}</p>
           </div>
         )
       })}
@@ -674,7 +674,7 @@ function EvidenceQuestionCard({ question, index, copiedQuestion, onCopy }: {
               {question.goodAnswer && (
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">What good looks like</p>
-                  <p className="text-xs text-muted-foreground mt-1">{question.goodAnswer}</p>
+                  <p className="text-xs text-foreground mt-1">{question.goodAnswer}</p>
                 </div>
               )}
               {question.redFlags && (

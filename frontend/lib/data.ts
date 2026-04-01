@@ -170,5 +170,8 @@ export function normalizeCandidate(input: CandidateResult): Candidate {
       input.hr_assessment?.location?.candidate_location ||
       backend?.hr_assessment?.location?.candidate_location ||
       'Unknown',
+    resume_url: input.candidate_result?.resume_url ?? input.resume_url ?? null,
+    hire_recommendation_points: input.candidate_result?.hire_recommendation_points ?? input.hire_recommendation_points ?? [],
+    linkedin_url: input.candidate_result?.linkedin_url ?? input.linkedin_url ?? null,
   }
 }

@@ -143,6 +143,9 @@ export interface BackendCandidateResult {
   scoring_path?: 'github_and_text' | 'text_only'
   github_extraction_status?: 'found_in_resume' | 'not_in_resume'
   scoring_note?: string
+  resume_url?: string | null
+  hire_recommendation_points?: string[]
+  linkedin_url?: string | null
 }
 
 export interface ParsedClaims {
@@ -192,6 +195,9 @@ export interface CandidateResult {
   parse_status?: string | null
   enrichment_status?: string | null
   github_enrichment_status?: string | null
+  resume_url?: string | null
+  hire_recommendation_points?: string[]
+  linkedin_url?: string | null
 
   candidate_result?: BackendCandidateResult
   technical_criteria?: TechnicalCriterionScore[]
