@@ -236,6 +236,9 @@ def _normalize_chain3a_payload(data: dict, meta_criteria: list[str]) -> dict:
         },
     }
 
+    raw_points = payload.get("hire_recommendation_points") or []
+    hire_points = [str(p).strip() for p in raw_points if isinstance(p, (str, bytes)) and str(p).strip()][:7]
+
     return {
         "meta_scores": normalized_meta_scores,
         "hr_assessment": normalized_hr,
@@ -243,6 +246,8 @@ def _normalize_chain3a_payload(data: dict, meta_criteria: list[str]) -> dict:
         "concerns": _to_string_list(payload.get("concerns")),
         "pool_context": str(payload.get("pool_context") or "No pool comparison available.").strip(),
         "recommendation": _normalize_recommendation(payload.get("recommendation")),
+        "hire_recommendation_points": hire_points,
+        "linkedin_url": payload.get("linkedin_url") or None,
     }
 
 

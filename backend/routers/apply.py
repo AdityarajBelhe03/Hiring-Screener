@@ -78,5 +78,22 @@ async def submit_application(
         github_url=github_url,
         resume_text=resume_text,
     )
+    
+    candidate_id = payload["candidate_id"]
+    try:
+        await file.seek(0)
+        file_bytes = await file.read()
+        from utils.storage import upload_resume_pdf
+        resume_url = upload_resume_pdf(
+            file_bytes=file_bytes,
+            candidate_id=candidate_id,
+            job_id=job_id,
+            filename=file.filename or "resume.pdf"
+        )
+        supabase.table("candidates").update({"resume_url": resume_url}).eq("id", candidate_id).execute()
+        payload["resume_url"] = resume_url
+    except Exception as e:
+        print(f"Storage upload failed for {candidate_id}: {e}")
+
     payload["job_id"] = job_id
     return payload

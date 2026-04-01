@@ -55,10 +55,11 @@ Return structured assessments for:
 - Work experience (relevant years, company quality, seniority progression, employment gaps > 6 months, recent role relevance)
 
 CRITICAL RULES FOR "total_relevant_years":
-1. Calculate the candidate's TOTAL ABSOLUTE timeline of professional experience in years. Do not reduce this number based on the job role.
-2. CLEARLY IGNORE all Internships, Student Roles, Teaching Assistantships, and Academic Projects.
-3. Cross-reference your mathematical chronological timeline with any "Summary" paragraphs (e.g. if they write "5+ years of experience"). If their timeline math contradicts their summary claims, be smart and output the true mathematical timeline.
-4. OVERLAPPING ROLES RULE: If a candidate held multiple roles simultaneously, compute the CHRONOLOGICAL SPAN, not the sum of durations! (e.g. Company A Jan 2021-Dec 2024 + Company B Jan 2024-Present = ~4.2 years, NOT 5.2). Freelance/Consulting running parallel counts as ONE timeline.
+1. Calculate the candidate's TOTAL chronological span of FULL-TIME professional experience. Do not reduce this number based on the job role.
+2. STRICTLY EXCLUDE from the timeline: Internships, Intern roles, Student positions, Teaching Assistantships, and Academic Projects. These must NOT contribute to the start date, end date, or duration of any company's tenure. If a candidate's first role at a company was an internship before transitioning to full-time, the timeline for that company begins ONLY at the full-time start date — not the internship start date.
+3. INCLUDE in the timeline: Full-time employment, Freelancing, Independent consulting, Contract work, and Part-time roles where the candidate held professional responsibility.
+4. Cross-reference your mathematical chronological timeline with any "Summary" paragraphs (e.g. if they write "5+ years of experience"). If their timeline math contradicts their summary claims, output the true mathematical timeline.
+5. OVERLAPPING ROLES RULE: If a candidate held multiple roles simultaneously, compute the CHRONOLOGICAL SPAN, not the sum of durations! (e.g. Company A Jan 2021-Dec 2024 + Company B Jan 2024-Present = ~4.2 years, NOT 5.2). Freelance/Consulting running parallel counts as ONE timeline.
 - Education (degree relevance, institution tier, graduation year)
 - Location and availability (if inferable)
 - Career trajectory (toward role/lateral/away, risk)
@@ -77,8 +78,34 @@ Rules:
 - Use only evidence available in the input.
 - Do not call tools. Output only raw JSON (no markdown fences).
 
+Additionally, generate 5-7 hire_recommendation_points.
+These must directly answer: "Should we hire the candidate 
+for this role at this company, and why?"
+
+Rules for hire_recommendation_points:
+- Each point must explicitly reference a JD requirement
+- Mix positive evidence AND gaps — don't be one-sided
+- Be specific — mention actual technologies, years, metrics
+- Order from most to least important signal
+- Each point max 2 sentences
+- Format: start positive points with "✓ " and negative with "✗ "
+
+Examples of good points:
+"✓ Directly matches the Node.js + PostgreSQL requirement — 
+  confirmed via 3 years of GitHub commits and production usage 
+  at LeadSquared."
+"✗ JD requires 5+ years of experience — candidate has 3.9 years, 
+  which is below the stated requirement."
+"✓ AWS serverless experience (Lambda, SQS, SNS) confirmed via 
+  GitHub — directly addresses the cloud infrastructure requirement."
+
+Also extract linkedin_url from the resume text if present.
+Return null if not found.
+
 Respond ONLY in this JSON structure:
 {{
+  "hire_recommendation_points": ["string"],
+  "linkedin_url": "string or null",
   "meta_scores": [
     {{
       "criterion": "string",

@@ -292,15 +292,30 @@ async def parse_resume(state: CandidateState):
     
     print(f"[CHAIN2] Resume text after cleaning: {len(resume_text)} chars")
 
+    _work_history_in_text = bool(re.search(
+        r'(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}|\d{4}\s*[-–]\s*(\d{4}|present)',
+        resume_text, re.IGNORECASE
+    ))
+
     max_attempts = 3
     last_error = None
+    last_partial_claims = None
     for attempt in range(1, max_attempts + 1):
         try:
             claims = await parse_resume_to_claims(resume_text)
             claims_dict = claims.model_dump()
-            # Enforce a minimally useful parse so downstream graph steps are valid.
-            if not any(claims_dict.get(k) for k in ("skills", "companies", "projects", "education")):
+            has_any = any(claims_dict.get(k) for k in ("skills", "companies", "projects", "education"))
+            has_work_context = any(claims_dict.get(k) for k in ("companies", "projects", "education"))
+
+            if not has_any:
                 raise ValueError("Parsed resume returned no extractable claims")
+
+            # If skills came back but no work history and the raw text has date patterns,
+            # retry — the LLM output was likely truncated after the skills array.
+            if not has_work_context and _work_history_in_text and attempt < max_attempts:
+                last_partial_claims = claims_dict
+                raise ValueError(f"Partial parse (skills only) — work history present in text — retrying")
+
             return {
                 "parse_status": "parsed",
                 "parsed_claims": claims_dict,
@@ -311,6 +326,15 @@ async def parse_resume(state: CandidateState):
             print(f"[CHAIN2] parse_resume attempt {attempt}/{max_attempts} failed: {e}")
             if attempt < max_attempts:
                 await asyncio.sleep(2 ** (attempt - 1))
+
+    # If we exhausted retries but have a partial result (skills), use it — better than crashing.
+    if last_partial_claims:
+        print(f"[CHAIN2] Using partial parse after {max_attempts} attempts (skills only): {last_error}")
+        return {
+            "parse_status": "parsed_partial",
+            "parsed_claims": last_partial_claims,
+            "raw_resume_text": resume_text,
+        }
 
     raise RuntimeError(f"Chain 2 parsing failed after {max_attempts} attempts: {last_error}")
 
@@ -903,17 +927,32 @@ def _parse_date_to_fractional_year(raw: str, fallback_current: bool = False) -> 
     return float(year)
 
 
+_INTERNSHIP_TITLE_KEYWORDS = frozenset([
+    "intern", "internship", "trainee", "apprentice",
+    "co-op", "co op", "coop",
+    "student developer", "student engineer", "student researcher",
+    "teaching assistant", "research assistant", "lab assistant",
+])
+
+
+def _is_internship_entry(company: dict) -> bool:
+    title = str(company.get("title") or "").lower().strip()
+    return any(kw in title for kw in _INTERNSHIP_TITLE_KEYWORDS)
+
+
 def compute_total_experience_years(companies: list[dict]) -> float:
     """
     Computes total professional experience as a non-overlapping timeline.
     Uses date intervals with month-level precision and merges overlapping periods.
+    Excludes internships, trainee roles, and student positions.
+    Includes full-time employment, freelancing, contract, and consulting work.
     """
     if not companies:
         return 0.0
 
     intervals = []
 
-    for company in companies:
+    for company in [c for c in companies if not _is_internship_entry(c)]:
         start_raw = company.get("start_date") or ""
         end_raw = company.get("end_date") or ""
         duration = company.get("duration_years")
@@ -2176,6 +2215,21 @@ async def write_candidate_result(state: CandidateState):
     if not isinstance(hr_assessment, dict):
         hr_assessment = default_hr_assessment()
 
+    hire_recommendation_points = chain3a_output.get("hire_recommendation_points") or []
+    if not isinstance(hire_recommendation_points, list):
+        hire_recommendation_points = []
+
+    linkedin_url = chain3a_output.get("linkedin_url") or None
+    if not linkedin_url:
+        _linkedin_pattern = re.compile(r'linkedin\.com/in/[a-zA-Z0-9\-]+')
+        for _readme in (state.get("github_signals") or {}).get("recent_readmes") or []:
+            if not _readme:
+                continue
+            _m = _linkedin_pattern.search(str(_readme))
+            if _m:
+                linkedin_url = f"https://www.{_m.group()}"
+                break
+
     candidate_name = ""
     if isinstance(parsed_claims, dict):
         candidate_name = (parsed_claims.get("name") or "").strip()
@@ -2207,6 +2261,8 @@ async def write_candidate_result(state: CandidateState):
         "quantitative_claims": state.get("quantitative_claims"),
         "writing_quality": state.get("writing_quality"),
         "scoring_note": scores.get("scoring_note", ""),
+        "hire_recommendation_points": hire_recommendation_points,
+        "linkedin_url": linkedin_url,
     }
 
     try:
@@ -2240,6 +2296,20 @@ async def write_candidate_result(state: CandidateState):
         supabase.table("candidates").update(payload).eq("id", candidate_id).execute()
     except Exception as e:
         raise RuntimeError(f"Failed to persist candidate result for candidate_id={candidate_id}: {e}")
+
+    # Write new columns separately — silently skipped if columns don't exist yet.
+    # Run: ALTER TABLE candidates ADD COLUMN IF NOT EXISTS hire_recommendation_points JSONB DEFAULT '[]';
+    #      ALTER TABLE candidates ADD COLUMN IF NOT EXISTS linkedin_url TEXT;
+    extra = {}
+    if hire_recommendation_points:
+        extra["hire_recommendation_points"] = hire_recommendation_points
+    if linkedin_url:
+        extra["linkedin_url"] = linkedin_url
+    if extra:
+        try:
+            supabase.table("candidates").update(extra).eq("id", candidate_id).execute()
+        except Exception:
+            pass
 
     return {"candidate_result": candidate_result_payload, "errors": []}
 

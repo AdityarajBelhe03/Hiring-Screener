@@ -253,6 +253,9 @@ def _candidate_payload_from_row(row: dict[str, Any], rank: int) -> dict[str, Any
         "validation_states": validation_states,
         "parsed_claims": parsed_claims,
         "github_signals": github_signals,
+        "resume_url": row.get("resume_url"),
+        "hire_recommendation_points": row.get("hire_recommendation_points") or candidate_result.get("hire_recommendation_points") or [],
+        "linkedin_url": row.get("linkedin_url") or candidate_result.get("linkedin_url") or None,
     }
 
     return payload
@@ -435,13 +438,31 @@ async def upload_candidate(
         raise HTTPException(status_code=500, detail=f"Failed to parse resume: {e}")
 
     inferred_name = candidate_name or Path(filename).stem.replace("_", " ").strip()
-    return await _create_candidate_and_enqueue(
+    payload = await _create_candidate_and_enqueue(
         job_id=job_id,
         candidate_name=inferred_name,
         candidate_email=candidate_email,
         github_url=github_url,
         resume_text=resume_text,
     )
+    
+    candidate_id = payload["candidate_id"]
+    try:
+        await file.seek(0)
+        file_bytes = await file.read()
+        from utils.storage import upload_resume_pdf
+        resume_url = upload_resume_pdf(
+            file_bytes=file_bytes,
+            candidate_id=candidate_id,
+            job_id=job_id,
+            filename=filename
+        )
+        supabase.table("candidates").update({"resume_url": resume_url}).eq("id", candidate_id).execute()
+        payload["resume_url"] = resume_url
+    except Exception as e:
+        print(f"Storage upload failed for {candidate_id}: {e}")
+
+    return payload
 
 
 @router.post("/test-upload")

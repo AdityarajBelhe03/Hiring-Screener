@@ -7,13 +7,6 @@ Return ONLY valid JSON matching this structure exactly:
   "name": "string",
   "email": "string",
   "github_url": "string or null",
-  "skills": [
-    {{
-      "name": "string",
-      "claimed_years": 0.0,
-      "context": "string or null"
-    }}
-  ],
   "companies": [
     {{
       "name": "string",
@@ -35,6 +28,13 @@ Return ONLY valid JSON matching this structure exactly:
       "institution": "string",
       "degree": "string",
       "graduation_year": "string or null"
+    }}
+  ],
+  "skills": [
+    {{
+      "name": "string",
+      "claimed_years": 0.0,
+      "context": "string or null"
     }}
   ]
 }}

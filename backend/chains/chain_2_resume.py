@@ -219,7 +219,7 @@ def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
                 "context": "Extracted from resume text"
             })
 
-    # Companies — NEW: extract from date patterns
+    # Companies — extract from date patterns near non-bullet lines
     companies = []
     lines = text.splitlines()
     year_range = re.compile(
@@ -230,45 +230,74 @@ def _heuristic_resume_claims_fallback(resume_text: str) -> dict:
         r'(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s.]+\d{4}',
         re.IGNORECASE
     )
-    
+    month_year_cap = re.compile(
+        r'((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4})',
+        re.IGNORECASE
+    )
+    present_pat = re.compile(r'\b(present|current|now)\b', re.IGNORECASE)
+    date_strip_pat = re.compile(
+        r'\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}.*$|\s*\d{4}\s*[-–].*$',
+        re.IGNORECASE
+    )
+
     for i, line in enumerate(lines):
         stripped = line.strip()
         if not stripped or len(stripped) > 100:
             continue
         if stripped.startswith(('•', '-', '*', '#')):
             continue
-        
+
         # Look for date nearby (same line or next 2 lines)
         context_text = ' '.join(lines[i:i+3])
         has_date = year_range.search(context_text) or month_year.search(context_text)
         if not has_date:
             continue
-        
+
         # Skip if line itself is just a date
         if year_range.match(stripped) or month_year.match(stripped):
             continue
-        
-        # Compute duration
+
+        # Extract start/end date strings from context
+        date_matches = month_year_cap.findall(context_text)
+        start_date = date_matches[0].strip() if date_matches else None
+        if present_pat.search(context_text):
+            end_date = "Present"
+        elif len(date_matches) >= 2:
+            end_date = date_matches[-1].strip()
+        else:
+            end_date = None
+
+        # Try to extract title from next line (strip any trailing date text)
+        title = "Unknown"
+        if i + 1 < len(lines):
+            next_line = lines[i + 1].strip()
+            if (next_line and not next_line.startswith(('•', '-', '*', '#'))
+                    and len(next_line) < 80 and len(next_line) > 2):
+                title_candidate = date_strip_pat.sub('', next_line).strip()
+                if title_candidate:
+                    title = title_candidate[:60]
+
+        # Compute duration as fallback when no month-year dates found
         duration_years = None
         match = year_range.search(context_text)
         if match:
             try:
                 start_yr = int(match.group(1))
                 end_raw = match.group(2)
-                end_yr = datetime.now().year if end_raw.lower() in ('present','current','now') \
-                         else int(end_raw)
+                end_yr = datetime.now().year if end_raw.lower() in ('present', 'current', 'now') \
+                    else int(end_raw)
                 duration_years = round(float(end_yr - start_yr), 1)
             except Exception:
                 pass
-        
+
         companies.append({
             "name": stripped[:80],
-            "title": "Unknown",
-            "start_date": None,
-            "end_date": None,
-            "duration_years": duration_years
+            "title": title,
+            "start_date": start_date,
+            "end_date": end_date,
+            "duration_years": duration_years,
         })
-        
+
         if len(companies) >= 5:
             break
 
@@ -492,6 +521,27 @@ async def parse_resume_to_claims(resume_text: str) -> ResumeClaims:
             f"(skills={len(normalized.get('skills', []))}, companies={len(normalized.get('companies', []))}, "
             f"projects={len(normalized.get('projects', []))}, education={len(normalized.get('education', []))})"
         )
+    elif normalized.get("skills") and not (
+        normalized.get("companies") and normalized.get("education")
+    ):
+        # LLM returned skills but is missing companies and/or education.
+        # Run heuristic and fill in only the missing fields — don't discard what the LLM got right.
+        needs_rescue = not normalized.get("companies") or not normalized.get("education")
+        if needs_rescue:
+            heuristic = _heuristic_resume_claims_fallback(resume_text)
+            heuristic_norm = _normalize_resume_claims_payload(heuristic)
+            rescued = []
+            if not normalized.get("companies") and heuristic_norm.get("companies"):
+                normalized["companies"] = heuristic_norm["companies"]
+                rescued.append(f"{len(heuristic_norm['companies'])} companies")
+            if not normalized.get("education") and heuristic_norm.get("education"):
+                normalized["education"] = heuristic_norm["education"]
+                rescued.append(f"{len(heuristic_norm['education'])} education")
+            if not normalized.get("projects") and heuristic_norm.get("projects"):
+                normalized["projects"] = heuristic_norm["projects"]
+                rescued.append(f"{len(heuristic_norm['projects'])} projects")
+            if rescued:
+                print(f"[CHAIN2] Partial rescue: heuristic filled in {', '.join(rescued)}")
 
     print(
         "[CHAIN2] Parsed claims "

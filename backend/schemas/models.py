@@ -35,8 +35,8 @@ class Skill(BaseModel):
 
 
 class Company(BaseModel):
-    name: str
-    title: str
+    name: str = ""
+    title: str = ""
     start_date: str | None = None
     end_date: str | None = None
     duration_years: float | None = None
@@ -44,13 +44,13 @@ class Company(BaseModel):
 
 class Project(BaseModel):
     name: str
-    description: str
-    technologies: list[str]
+    description: str = ""
+    technologies: list[str] = []
 
 
 class Education(BaseModel):
-    institution: str
-    degree: str
+    institution: str = ""
+    degree: str = ""
     graduation_year: str | None = None
 
 
@@ -61,10 +61,10 @@ class ResumeClaims(BaseModel):
         None,
         description="The candidate's GitHub URL or username extracted from the resume.",
     )
-    skills: list[Skill]
-    companies: list[Company]
-    projects: list[Project]
-    education: list[Education]
+    skills: list[Skill] = []
+    companies: list[Company] = []
+    projects: list[Project] = []
+    education: list[Education] = []
 
 
 # ── Cross-validation + scoring artifacts ───────────────────────────────
@@ -94,16 +94,16 @@ class ConsistencyFlagType(str, Enum):
 class ConsistencyFlag(BaseModel):
     type: ConsistencyFlagType
     severity: Literal["HIGH", "MEDIUM", "LOW", "UNKNOWN"]
-    description: str
-    affected_criteria: list[str]
-    penalty: float
+    description: str = ""
+    affected_criteria: list[str] = []
+    penalty: float = 0.0
 
 
 class ConsistencyReport(BaseModel):
-    flags: list[ConsistencyFlag]
-    overall_credibility: float = Field(ge=0.0, le=1.0)
-    has_critical_flags: bool
-    summary: str
+    flags: list[ConsistencyFlag] = []
+    overall_credibility: float = Field(default=1.0, ge=0.0, le=1.0)
+    has_critical_flags: bool = False
+    summary: str = ""
 
 
 # ── Depth Signal Extraction (Method 3) ──────────────────────────
@@ -117,9 +117,9 @@ class DepthLevel(str, Enum):
 class SkillDepth(BaseModel):
     skill_name: str
     level: DepthLevel
-    evidence: str
-    multiplier_github_path: float
-    multiplier_text_path: float
+    evidence: str = ""
+    multiplier_github_path: float = 1.0
+    multiplier_text_path: float = 1.0
 
 
 class DepthSignals(BaseModel):
@@ -129,11 +129,11 @@ class DepthSignals(BaseModel):
 # ── Quantitative Evidence Mining (Method 4) ──────────────────────
 class QuantitativeClaim(BaseModel):
     metric: str
-    context: str
-    type: Literal["scale", "performance", "business", "team", "other", "N/A"]
-    plausibility: Literal["HIGH", "MEDIUM", "LOW", "IMPLAUSIBLE", "UNKNOWN"]
-    plausibility_reason: str
-    boost: float
+    context: str = ""
+    type: Literal["scale", "performance", "business", "team", "other", "N/A"] = "other"
+    plausibility: Literal["HIGH", "MEDIUM", "LOW", "IMPLAUSIBLE", "UNKNOWN"] = "UNKNOWN"
+    plausibility_reason: str = ""
+    boost: float = 0.0
 
 
 class QuantitativeClaims(BaseModel):
@@ -146,11 +146,11 @@ class QuantitativeClaims(BaseModel):
 
 # ── Writing Quality (Method 5) ───────────────────────────────────
 class WritingQualityScore(BaseModel):
-    score: float = Field(ge=0.0, le=1.0)
-    level: Literal["excellent", "good", "mediocre", "poor", "unknown"]
-    positive_signals: list[str]
-    red_flags: list[str]
-    global_modifier: float
+    score: float = Field(default=0.6, ge=0.0, le=1.0)
+    level: Literal["excellent", "good", "mediocre", "poor", "unknown"] = "unknown"
+    positive_signals: list[str] = []
+    red_flags: list[str] = []
+    global_modifier: float = 1.0
 
 
 class CriterionScore(BaseModel):
@@ -180,29 +180,29 @@ class MetaCriterionScore(BaseModel):
 
 # ── Chain 3A: Meta scoring + HR reasoning ──────────────────────────────
 class ExperienceAssessment(BaseModel):
-    total_relevant_years: float = Field(ge=0.0)
-    company_quality: Literal["startup", "smb", "enterprise", "top-tier", "mixed", "unknown"]
-    seniority_progression: Literal["strong", "steady", "lateral", "declining", "unclear"]
-    employment_gaps: Literal["none", "minor", "significant", "unclear"]
-    recent_role_relevance: Literal["high", "medium", "low", "unknown"]
+    total_relevant_years: float = Field(default=0.0, ge=0.0)
+    company_quality: Literal["startup", "smb", "enterprise", "top-tier", "mixed", "unknown"] = "unknown"
+    seniority_progression: Literal["strong", "steady", "lateral", "declining", "unclear"] = "unclear"
+    employment_gaps: Literal["none", "minor", "significant", "unclear"] = "unclear"
+    recent_role_relevance: Literal["high", "medium", "low", "unknown"] = "unknown"
 
 
 class EducationAssessment(BaseModel):
-    degree: str
-    institution: str
-    institution_tier: Literal["world-class", "strong-regional", "average", "unknown"]
-    relevance: Literal["high", "medium", "low", "unknown"]
-    graduation_year: str
+    degree: str = ""
+    institution: str = ""
+    institution_tier: Literal["world-class", "strong-regional", "average", "unknown"] = "unknown"
+    relevance: Literal["high", "medium", "low", "unknown"] = "unknown"
+    graduation_year: str = ""
 
 
 class LocationAssessment(BaseModel):
     candidate_location: str | None = None
-    location_flag: Literal["none", "remote-possible", "relocation-needed", "unknown"]
+    location_flag: Literal["none", "remote-possible", "relocation-needed", "unknown"] = "unknown"
 
 
 class TrajectoryAssessment(BaseModel):
-    direction: Literal["toward-role", "lateral", "away-from-role", "unclear"]
-    risk: Literal["overqualified", "well-matched", "underqualified", "unclear"]
+    direction: Literal["toward-role", "lateral", "away-from-role", "unclear"] = "unclear"
+    risk: Literal["overqualified", "well-matched", "underqualified", "unclear"] = "unclear"
 
 
 class HRAssessment(BaseModel):
@@ -226,28 +226,30 @@ class Chain3AInput(BaseModel):
 
 
 class Chain3AOutput(BaseModel):
-    meta_scores: list[MetaCriterionScore]
+    meta_scores: list[MetaCriterionScore] = []
     hr_assessment: HRAssessment
-    standout_signals: list[str]
-    concerns: list[str]
-    pool_context: str
-    recommendation: Literal["Prioritise", "Consider", "Probe Before Deciding"]
+    standout_signals: list[str] = []
+    concerns: list[str] = []
+    pool_context: str = ""
+    recommendation: Literal["Prioritise", "Consider", "Probe Before Deciding"] = "Consider"
+    hire_recommendation_points: list[str] = []
+    linkedin_url: Optional[str] = None
 
 
 # ── Chain 3B: Questions ─────────────────────────────────────────────────
 class Question(BaseModel):
-    question: str
-    question_type: Literal["verification", "depth", "gap", "other", "unknown"]
-    target_claim: str
-    rationale: str
-    what_good_looks_like: str
-    red_flags: str
+    question: str = ""
+    question_type: Literal["verification", "depth", "gap", "other", "unknown"] = "unknown"
+    target_claim: str = ""
+    rationale: str = ""
+    what_good_looks_like: str = ""
+    red_flags: str = ""
 
 
 class InterviewQuestions(BaseModel):
-    verification_questions: list[Question]
-    depth_questions: list[Question]
-    gap_questions: list[Question]
+    verification_questions: list[Question] = []
+    depth_questions: list[Question] = []
+    gap_questions: list[Question] = []
 
 
 # ── Candidate output contract ────────────────────────────────────────────
@@ -275,6 +277,9 @@ class CandidateResult(BaseModel):
     quantitative_claims: Optional[QuantitativeClaims] = None
     writing_quality: Optional[WritingQualityScore] = None
     scoring_note: str
+    resume_url: Optional[str] = None
+    hire_recommendation_points: list[str] = []
+    linkedin_url: Optional[str] = None
 
 
 # ── Post-MVP: Chain 4 Standardised Feedback ────────────────────────────
