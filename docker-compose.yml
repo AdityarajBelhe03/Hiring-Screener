@@ -7,11 +7,9 @@ services:
       - .env
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
-      - PORT=8000
     volumes:
       - ./backend:/app          # hot-reload in dev
       - ./backend/prompts:/app/prompts
-    command: sh -c "uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1 --timeout-keep-alive 30 --reload"
     depends_on:
       - mlflow
     restart: unless-stopped
@@ -39,5 +37,4 @@ services:
 
 volumes:
   mlflow_data:
-  
   
