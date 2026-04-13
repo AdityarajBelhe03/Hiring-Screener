@@ -9,25 +9,18 @@ from services.token_budget import groq_token_budget
 
 load_dotenv()
 
-def _build_gemini_llm(temperature: float, max_tokens: int | None = None) -> ChatOpenAI:
+def _build_llm(temperature: float, max_tokens: int | None = None) -> ChatOpenAI:
     """
-    Build Gemini LLM client via OpenAI-compatible endpoint. Called lazily on first use.
-    This ensures GEMINI_API_KEY is available from Cloud Run secrets.
-
-    NOTE: gemini-2.5-flash uses dynamic thinking by default. Thinking tokens count
-    against max_tokens, so the effective output budget is lower than the raw number.
-    Chain 2 (resume parsing) uses a higher limit to avoid JSON truncation on long resumes.
+    Build LLM client via OpenAI-compatible endpoint.
+    Supports both GEMINI_* and GROQ_* environment variables.
+    Defaults to gemini-1.5-flash which has high free-tier quotas.
     """
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GROQ_API_KEY")
     if not api_key:
-        raise RuntimeError(
-            "GEMINI_API_KEY environment variable is not set. "
-            "Check Cloud Run secrets configuration — "
-            "ensure GEMINI_API_KEY is referenced as a secret env var."
-        )
+        raise RuntimeError("Neither GEMINI_API_KEY nor GROQ_API_KEY is set.")
 
-    base_url = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-    model = os.environ.get("GEMINI_MODEL_NAME", "gemini-2.5-flash")
+    base_url = os.environ.get("GEMINI_BASE_URL") or os.environ.get("GROQ_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    model = os.environ.get("GEMINI_MODEL_NAME") or os.environ.get("GROQ_MODEL_NAME") or "gemini-1.5-flash"
     default_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "8000"))
 
     return ChatOpenAI(
@@ -50,7 +43,7 @@ def _get_llm(cache_attr: str, temperature: float) -> ChatOpenAI:
     global _CHAIN_1_LLM, _CHAIN_2_LLM, _CHAIN_3A_LLM, _CHAIN_3B_LLM, _CHAIN_4_LLM
     current = globals()[cache_attr]
     if current is None:
-        globals()[cache_attr] = _build_gemini_llm(temperature)
+        globals()[cache_attr] = _build_llm(temperature)
     return globals()[cache_attr]
 
 def get_chain_1_llm() -> ChatOpenAI: return _get_llm("_CHAIN_1_LLM", temperature=0.1)
@@ -59,12 +52,12 @@ def get_chain_3b_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3B_LLM", temperatu
 def get_chain_4_llm() -> ChatOpenAI: return _get_llm("_CHAIN_4_LLM", temperature=0.1)
 
 def get_chain_2_llm() -> ChatOpenAI:
-    # Chain 2 parses a full resume into JSON. gemini-2.5-flash thinking tokens eat into
-    # max_tokens, so we give it a large dedicated budget to prevent truncation on long resumes.
+    # Chain 2 parses a full resume into JSON. It needs a larger
+    # max_tokens budget to prevent truncation on long resumes.
     chain2_max = int(os.environ.get("CHAIN2_MAX_TOKENS", "24000"))
     global _CHAIN_2_LLM
     if _CHAIN_2_LLM is None:
-        _CHAIN_2_LLM = _build_gemini_llm(temperature=0.1, max_tokens=chain2_max)
+        _CHAIN_2_LLM = _build_llm(temperature=0.1, max_tokens=chain2_max)
     return _CHAIN_2_LLM
 
 from langchain_core.runnables import Runnable
@@ -125,6 +118,7 @@ def _is_rate_limit_error(exc: Exception) -> bool:
         "rate_limit_exceeded",
         "too many requests",
         "429",
+        "503",  # High demand
         "tpm",
         "tpd",
         "tokens per minute",
@@ -171,10 +165,22 @@ async def ainvoke_with_limit(chain, payload):
     estimated_tokens = int(os.environ.get("LLM_ESTIMATED_TOKENS_PER_CALL", "600"))
 
     async with LLM_CHAIN_SEMAPHORE:
+        # Check if we are using Groq (to apply token budget throttling)
+        is_groq = "groq" in (os.environ.get("GEMINI_BASE_URL") or os.environ.get("GROQ_BASE_URL", "")).lower()
+
         last_error: Exception | None = None
         for attempt in range(1, LLM_RATE_LIMIT_MAX_RETRIES + 1):
             try:
+                if is_groq:
+                    await groq_token_budget.acquire(estimated_tokens)
+                
                 result = await chain.ainvoke(payload)
+
+                # If successful and it's Groq, record if we can extract usage (optional)
+                if is_groq and hasattr(result, "usage_metadata"):
+                    actual = result.usage_metadata.get("total_tokens", estimated_tokens)
+                    await groq_token_budget.record(actual)
+
                 return result
 
             except Exception as exc:
