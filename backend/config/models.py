@@ -12,15 +12,15 @@ load_dotenv()
 def _build_llm(temperature: float, max_tokens: int | None = None) -> ChatOpenAI:
     """
     Build LLM client via OpenAI-compatible endpoint.
-    Supports both GEMINI_* and GROQ_* environment variables.
-    Defaults to gemini-1.5-flash which has high free-tier quotas.
+    Prioritizes GROQ_* for stability during Google AI Studio outages.
     """
-    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GROQ_API_KEY")
+    # Prefer GROQ variables since Gemini is unstable/down
+    api_key = os.environ.get("GROQ_API_KEY") or os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError("Neither GEMINI_API_KEY nor GROQ_API_KEY is set.")
+        raise RuntimeError("Neither GROQ_API_KEY nor GEMINI_API_KEY is set.")
 
-    base_url = os.environ.get("GEMINI_BASE_URL") or os.environ.get("GROQ_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
-    model = os.environ.get("GEMINI_MODEL_NAME") or os.environ.get("GROQ_MODEL_NAME") or "gemini-1.5-flash"
+    base_url = os.environ.get("GROQ_BASE_URL") or os.environ.get("GEMINI_BASE_URL", "https://api.groq.com/openai/v1")
+    model = os.environ.get("GROQ_MODEL_NAME") or os.environ.get("GEMINI_MODEL_NAME") or "llama-3.3-70b-versatile"
     default_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "8000"))
 
     return ChatOpenAI(
