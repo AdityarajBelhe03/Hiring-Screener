@@ -34,7 +34,7 @@ import { EvidenceView } from '@/components/hire-signal/evidence-view'
 import { useToast } from '@/components/hire-signal/toast-provider'
 import { api } from '@/lib/api'
 import { normalizeCandidate, toInterviewQuestionTabs } from '@/lib/data'
-import type { BackendCandidateResult, Candidate, InterviewQuestionsStructured } from '@/lib/types'
+import type { BackendCandidateResult, Candidate, InterviewQuestionsStructured, Job } from '@/lib/types'
 
 /* ═══════════════════════════════════════════════════════════════
    HELPER
@@ -68,6 +68,82 @@ function scoreColor(score: number): string {
   return 'text-destructive'
 }
 
+type ExperienceRange = { min: number; max: number } | null
+
+function _formatYears(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, '')
+}
+
+function extractExperienceRangeFromJd(rawJd?: string | null): ExperienceRange {
+  const text = String(rawJd || '').toLowerCase()
+  if (!text.trim()) return null
+
+  // Prefer explicit ranges like "1-3 years" / "1 to 3 yrs"
+  const rangeMatch = text.match(
+    /(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)\s*(?:\+)?\s*(?:years?|yrs?)/
+  )
+  if (rangeMatch) {
+    const min = Number(rangeMatch[1])
+    const max = Number(rangeMatch[2])
+    if (!Number.isNaN(min) && !Number.isNaN(max)) {
+      return { min: Math.min(min, max), max: Math.max(min, max) }
+    }
+  }
+
+  // Fallback for forms like "minimum 5 years" / "5+ years"
+  const floorMatch = text.match(
+    /(?:at\s+least|min(?:imum)?(?:\s+of)?|over|more\s+than)?\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)/
+  )
+  if (floorMatch) {
+    const min = Number(floorMatch[1])
+    if (!Number.isNaN(min)) return { min, max: min + 99 }
+  }
+
+  return null
+}
+
+function sanitizeHireRecommendationPoints(
+  points: string[] | undefined,
+  candidateYears: number,
+  range: ExperienceRange
+): string[] {
+  const source = (points || []).map((p) => String(p || '').trim()).filter(Boolean)
+  if (source.length === 0) return []
+
+  const cleaned: string[] = []
+  for (const point of source) {
+    const plain = point.replace(/^[✓✗]\s*/, '')
+    const mentionsJdYears =
+      /(?:jd|job|role)\s+requires?/i.test(plain) && /(year|yr)/i.test(plain)
+
+    if (mentionsJdYears && range) {
+      const tolerance = 0.5
+      const aligned =
+        candidateYears >= range.min - tolerance && candidateYears <= range.max + tolerance
+
+      if (range.max >= range.min + 90) {
+        cleaned.push(
+          aligned
+            ? `✓ Experience aligns with role baseline (minimum ${_formatYears(range.min)} years).`
+            : `✗ Role baseline is minimum ${_formatYears(range.min)} years; profile indicates ${_formatYears(candidateYears)} years.`
+        )
+      } else {
+        cleaned.push(
+          aligned
+            ? `✓ Experience aligns with role target (${_formatYears(range.min)}-${_formatYears(range.max)} years).`
+            : `✗ Role target is ${_formatYears(range.min)}-${_formatYears(range.max)} years; profile indicates ${_formatYears(candidateYears)} years.`
+        )
+      }
+      continue
+    }
+
+    cleaned.push(point)
+  }
+
+  // Deduplicate after replacement while preserving order.
+  return Array.from(new Set(cleaned))
+}
+
 /* ═══════════════════════════════════════════════════════════════
    MAIN PAGE
    ═══════════════════════════════════════════════════════════════ */
@@ -81,6 +157,7 @@ export default function CandidateDetailPage() {
   const [view, setView] = useState<'decision' | 'evidence' | 'resume'>('decision')
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [backendResult, setBackendResult] = useState<BackendCandidateResult | null>(null)
+  const [job, setJob] = useState<Job | null>(null)
   const [allCandidates, setAllCandidates] = useState<Candidate[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -89,8 +166,9 @@ export default function CandidateDetailPage() {
   const [isShortlisted, setIsShortlisted] = useState(false)
 
   useEffect(() => {
-    Promise.all([api.getCandidate(jobId, candId), api.listCandidates(jobId)])
-      .then(([candidateData, listData]) => {
+    Promise.all([api.getJob(jobId), api.getCandidate(jobId, candId), api.listCandidates(jobId)])
+      .then(([jobData, candidateData, listData]) => {
+        setJob(jobData)
         const normalized = normalizeCandidate(candidateData)
         setCandidate(normalized)
         setBackendResult(candidateData.candidate_result || null)
@@ -236,7 +314,7 @@ export default function CandidateDetailPage() {
             <div className="max-w-[1280px] mx-auto px-6">
               <ViewTransition viewKey={view}>
                 {view === 'decision' ? (
-                  <DecisionView candidate={candidate} backendResult={backendResult} setView={setView} jobId={jobId} />
+                  <DecisionView candidate={candidate} backendResult={backendResult} setView={setView} jobId={jobId} job={job} />
                 ) : view === 'evidence' ? (
                   <EvidenceView
                     candidate={candidate}
@@ -258,11 +336,12 @@ export default function CandidateDetailPage() {
    DECISION VIEW
    ═══════════════════════════════════════════════════════════════ */
 
-function DecisionView({ candidate, backendResult, setView, jobId }: {
+function DecisionView({ candidate, backendResult, setView, jobId, job }: {
   candidate: Candidate
   backendResult: BackendCandidateResult | null
   setView: (v: 'decision' | 'evidence') => void
   jobId: string
+  job?: Job | null
 }) {
   const { addToast } = useToast()
   const [copied, setCopied] = useState(false)
@@ -300,6 +379,12 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
   const githubBonusPct = Math.round(githubBonus * 100)
 
   const recColor = candidate.recommendation === 'Prioritise' ? 'text-success' : candidate.recommendation === 'Consider' ? 'text-warning' : 'text-destructive'
+  const experienceRange = extractExperienceRangeFromJd(job?.raw_jd ?? '')
+  const safeHireRecommendationPoints = sanitizeHireRecommendationPoints(
+    candidate.hire_recommendation_points,
+    Number(candidate.years || 0),
+    experienceRange
+  )
 
   const handleCopyAll = () => {
     const all = [...interviewQuestions.verify, ...interviewQuestions.depth, ...interviewQuestions.gaps].map((q) => q.question).join('\n\n')
@@ -350,13 +435,13 @@ function DecisionView({ candidate, backendResult, setView, jobId }: {
           )}
 
 
-          {(candidate.hire_recommendation_points?.length ?? 0) > 0 && (
+          {(safeHireRecommendationPoints.length ?? 0) > 0 && (
             <div className="mt-4 pt-4 border-t border-border">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
                 Fit for this role
               </p>
               <ul className="space-y-2">
-                {candidate.hire_recommendation_points!.map((point, i) => {
+                {safeHireRecommendationPoints.map((point, i) => {
                   const isPositive = point.startsWith('✓')
                   return (
                     <li key={i} className="flex items-start gap-2">

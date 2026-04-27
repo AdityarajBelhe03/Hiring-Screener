@@ -1056,6 +1056,76 @@ def _is_unknown_text(value) -> bool:
     return False
 
 
+def _strip_null_chars(value):
+    """
+    Recursively remove NUL characters from strings.
+    Postgres text/JSONB cannot store '\\u0000'.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, list):
+        return [_strip_null_chars(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_strip_null_chars(item) for item in value)
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            clean_key = key.replace("\x00", "") if isinstance(key, str) else key
+            cleaned[clean_key] = _strip_null_chars(item)
+        return cleaned
+    return value
+
+
+def _ensure_candidate_row_for_scoring(
+    candidate_id: str | None,
+    job_id: str | None,
+    tenant_id: str | None,
+    parsed_claims: dict | None = None,
+) -> bool:
+    """
+    Ensure the candidate row exists before writing scoring artifacts.
+    This prevents FK failures on scoring_events when a candidate row is missing.
+    """
+    cid = str(candidate_id or "").strip()
+    jid = str(job_id or "").strip()
+    tid = str(tenant_id or "").strip()
+    if not cid or not jid or not tid:
+        return False
+
+    try:
+        existing = supabase.table("candidates").select("id").eq("id", cid).limit(1).execute()
+        if existing.data:
+            return True
+    except Exception as e:
+        print(f"[SCORE] Candidate existence check failed for {cid}: {e}")
+
+    claims = parsed_claims if isinstance(parsed_claims, dict) else {}
+    name = str(claims.get("name") or f"Candidate {cid[:8]}").strip() or f"Candidate {cid[:8]}"
+    email = str(claims.get("email") or f"candidate-{cid[:8]}@example.local").strip() or f"candidate-{cid[:8]}@example.local"
+    github_url = claims.get("github_url")
+
+    row = _strip_null_chars(
+        {
+            "id": cid,
+            "job_id": jid,
+            "tenant_id": tid,
+            "name": name,
+            "email": email,
+            "github_url": github_url,
+            "parse_status": "processing",
+            "enrichment_status": "processing",
+            "embeddings_stored": False,
+        }
+    )
+    try:
+        supabase.table("candidates").insert(row).execute()
+        print(f"[SCORE] Recreated missing candidate row for candidate_id={cid}")
+        return True
+    except Exception as e:
+        print(f"[SCORE] Failed to recreate missing candidate row for {cid}: {e}")
+        return False
+
+
 def merge_hr_assessment_with_fallback(hr_assessment: dict | None, fallback_hr: dict) -> dict:
     if not isinstance(fallback_hr, dict):
         return default_hr_assessment()
@@ -1260,6 +1330,7 @@ async def score_candidate(state: CandidateState):
     candidate_id = state.get("candidate_id")
     job_id = state.get("job_id")
     tenant_id = state.get("tenant_id")
+    parsed_claims = state.get("parsed_claims") or {}
     validation_states = state.get("validation_states", {}).get("skills", [])
     resume_embeddings_data = state.get("embeddings", {}).get("data", [])
     github_signals = state.get("github_signals") or {}
@@ -1273,6 +1344,13 @@ async def score_candidate(state: CandidateState):
         raise ValueError("score_candidate expected validation_states.skills to be a list")
     if not isinstance(resume_embeddings_data, list):
         raise ValueError("score_candidate expected embeddings.data to be a list")
+
+    _ensure_candidate_row_for_scoring(
+        candidate_id=candidate_id,
+        job_id=job_id,
+        tenant_id=tenant_id,
+        parsed_claims=parsed_claims if isinstance(parsed_claims, dict) else {},
+    )
 
     jd_embeddings = None
     try:
@@ -1587,10 +1665,10 @@ async def score_candidate(state: CandidateState):
         "scoring_path": scoring_path,
     }
 
-    try:
-        events = []
-        for pk in technical_scores:
-            events.append(
+    events = []
+    for pk in technical_scores:
+        events.append(
+            _strip_null_chars(
                 {
                     "candidate_id": candidate_id,
                     "tenant_id": tenant_id,
@@ -1604,18 +1682,42 @@ async def score_candidate(state: CandidateState):
                     "embedding_source": "resume_chunk",
                 }
             )
+        )
 
-        if events:
+    if events:
+        try:
             supabase.table("scoring_events").insert(events).execute()
+        except Exception as e:
+            # scoring_events is diagnostic/audit data — do not fail core candidate scoring.
+            print(f"[SCORE] Non-blocking scoring_events write failed for candidate_id={candidate_id}: {e}")
 
-        supabase.table("candidates").update(
-            {
-                "aggregate_score": technical_component,
-                "scores": provisional_scores,
-            }
-        ).eq("id", candidate_id).execute()
+    update_payload = _strip_null_chars(
+        {
+            "aggregate_score": technical_component,
+            "scores": provisional_scores,
+        }
+    )
+    try:
+        update_res = supabase.table("candidates").update(update_payload).eq("id", candidate_id).execute()
     except Exception as e:
         raise RuntimeError(f"Failed to persist technical scoring for candidate_id={candidate_id}: {e}")
+
+    if not (update_res.data or []):
+        # Recover once if row disappeared between checks.
+        _ensure_candidate_row_for_scoring(
+            candidate_id=candidate_id,
+            job_id=job_id,
+            tenant_id=tenant_id,
+            parsed_claims=parsed_claims if isinstance(parsed_claims, dict) else {},
+        )
+        try:
+            retry_res = supabase.table("candidates").update(update_payload).eq("id", candidate_id).execute()
+        except Exception as e:
+            raise RuntimeError(f"Failed to persist technical scoring for candidate_id={candidate_id}: {e}")
+        if not (retry_res.data or []):
+            raise RuntimeError(
+                f"Failed to persist technical scoring for candidate_id={candidate_id}: candidate row missing"
+            )
 
     return {"scores": provisional_scores, "per_criterion_scores": technical_scores + meta_pending}
 
@@ -2201,12 +2303,12 @@ async def write_candidate_result(state: CandidateState):
     if not candidate_id:
         raise ValueError("write_candidate_result missing candidate_id")
 
-    parsed_claims = state.get("parsed_claims") or {}
-    scores = state.get("scores") or {}
-    chain3a_output = state.get("chain3a_output") or {}
-    reasoning = state.get("reasoning") or {}
-    validation_states = state.get("validation_states", {}).get("skills", [])
-    interview_questions = state.get("interview_questions") or {}
+    parsed_claims = _strip_null_chars(state.get("parsed_claims") or {})
+    scores = _strip_null_chars(state.get("scores") or {})
+    chain3a_output = _strip_null_chars(state.get("chain3a_output") or {})
+    reasoning = _strip_null_chars(state.get("reasoning") or {})
+    validation_states = _strip_null_chars(state.get("validation_states", {}).get("skills", []))
+    interview_questions = _strip_null_chars(state.get("interview_questions") or {})
     flat_questions = interview_questions.get("flat", []) if isinstance(interview_questions, dict) else []
 
     hr_assessment = scores.get("hr_assessment")
@@ -2268,6 +2370,8 @@ async def write_candidate_result(state: CandidateState):
         "linkedin_url": linkedin_url,
     }
 
+    candidate_result_payload = _strip_null_chars(candidate_result_payload)
+
     try:
         candidate_result_payload = CandidateResult(**candidate_result_payload).model_dump()
     except Exception:
@@ -2275,9 +2379,9 @@ async def write_candidate_result(state: CandidateState):
 
     payload = {
         "parsed_claims": parsed_claims if isinstance(parsed_claims, dict) else {},
-        "github_signals": state.get("github_signals") or {},
-        "enrichment_status": state.get("enrichment_status"),
-        "parse_status": state.get("parse_status"),
+        "github_signals": _strip_null_chars(state.get("github_signals") or {}),
+        "enrichment_status": _strip_null_chars(state.get("enrichment_status")),
+        "parse_status": _strip_null_chars(state.get("parse_status")),
         "interview_questions": interview_questions if isinstance(interview_questions, dict) else {},
         "scores": {
             **(scores if isinstance(scores, dict) else {}),
@@ -2295,6 +2399,8 @@ async def write_candidate_result(state: CandidateState):
         if parsed_email:
             payload["email"] = parsed_email
 
+    payload = _strip_null_chars(payload)
+
     try:
         supabase.table("candidates").update(payload).eq("id", candidate_id).execute()
     except Exception as e:
@@ -2309,6 +2415,7 @@ async def write_candidate_result(state: CandidateState):
     if linkedin_url:
         extra["linkedin_url"] = linkedin_url
     if extra:
+        extra = _strip_null_chars(extra)
         try:
             supabase.table("candidates").update(extra).eq("id", candidate_id).execute()
         except Exception:

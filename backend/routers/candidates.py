@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import tempfile
 import traceback
 from datetime import datetime
@@ -139,7 +140,99 @@ def _derive_status(row: dict[str, Any], reasoning: dict[str, Any]) -> str:
     return status
 
 
-def _candidate_payload_from_row(row: dict[str, Any], rank: int) -> dict[str, Any]:
+def _format_years(value: float) -> str:
+    if float(value).is_integer():
+        return str(int(value))
+    return str(round(float(value), 1)).rstrip("0").rstrip(".")
+
+
+def _extract_experience_range_from_jd(raw_jd: str | None) -> tuple[float, float] | None:
+    text = str(raw_jd or "").lower().strip()
+    if not text:
+        return None
+
+    range_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)\s*(?:\+)?\s*(?:years?|yrs?)",
+        text,
+    )
+    if range_match:
+        low = float(range_match.group(1))
+        high = float(range_match.group(2))
+        return min(low, high), max(low, high)
+
+    floor_match = re.search(
+        r"(?:at\s+least|min(?:imum)?(?:\s+of)?|over|more\s+than)?\s*"
+        r"(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)",
+        text,
+    )
+    if floor_match:
+        low = float(floor_match.group(1))
+        return low, low + 99.0
+
+    return None
+
+
+def _sanitize_hire_recommendation_points(
+    points: list[Any],
+    candidate_years: float,
+    experience_range: tuple[float, float] | None,
+) -> list[str]:
+    source = [str(p).strip() for p in (points or []) if str(p).strip()]
+    if not source:
+        return []
+
+    cleaned: list[str] = []
+    for point in source:
+        plain = re.sub(r"^[✓✗]\s*", "", point)
+        mentions_jd_years = bool(re.search(r"(?:jd|job|role)\s+requires?", plain, re.IGNORECASE)) and bool(
+            re.search(r"(year|yr)", plain, re.IGNORECASE)
+        )
+
+        if mentions_jd_years and experience_range:
+            low, high = experience_range
+            tolerance = 0.5
+            aligned = (candidate_years >= (low - tolerance)) and (candidate_years <= (high + tolerance))
+            if high >= low + 90:
+                cleaned.append(
+                    (
+                        f"✓ Experience aligns with role baseline (minimum {_format_years(low)} years)."
+                        if aligned
+                        else (
+                            f"✗ Role baseline is minimum {_format_years(low)} years; "
+                            f"profile indicates {_format_years(candidate_years)} years."
+                        )
+                    )
+                )
+            else:
+                cleaned.append(
+                    (
+                        f"✓ Experience aligns with role target ({_format_years(low)}-{_format_years(high)} years)."
+                        if aligned
+                        else (
+                            f"✗ Role target is {_format_years(low)}-{_format_years(high)} years; "
+                            f"profile indicates {_format_years(candidate_years)} years."
+                        )
+                    )
+                )
+            continue
+
+        cleaned.append(point)
+
+    # Preserve order while removing duplicates.
+    return list(dict.fromkeys(cleaned))
+
+
+def _load_job_raw_jd(job_id: str) -> str:
+    try:
+        job_res = supabase.table("jobs").select("raw_jd").eq("id", job_id).limit(1).execute()
+        if job_res.data:
+            return str(job_res.data[0].get("raw_jd") or "")
+    except Exception:
+        pass
+    return ""
+
+
+def _candidate_payload_from_row(row: dict[str, Any], rank: int, raw_jd: str | None = None) -> dict[str, Any]:
     parsed_claims = _safe_json(row.get("parsed_claims"))
     github_signals = _safe_json(row.get("github_signals"))
     scores = _safe_json(row.get("scores"))
@@ -194,6 +287,19 @@ def _candidate_payload_from_row(row: dict[str, Any], rank: int) -> dict[str, Any
     title, company = _derive_title_company(parsed_claims)
     years = _derive_years(parsed_claims, hr_assessment)
     education = _derive_education(parsed_claims)
+    experience_range = _extract_experience_range_from_jd(raw_jd)
+    source_hire_points = (
+        row.get("hire_recommendation_points")
+        if isinstance(row.get("hire_recommendation_points"), list)
+        else candidate_result.get("hire_recommendation_points")
+    )
+    sanitized_hire_points = _sanitize_hire_recommendation_points(
+        source_hire_points if isinstance(source_hire_points, list) else [],
+        years,
+        experience_range,
+    )
+    if sanitized_hire_points:
+        candidate_result["hire_recommendation_points"] = sanitized_hire_points
 
     location = (
         _safe_json(hr_assessment.get("location")).get("candidate_location")
@@ -254,7 +360,7 @@ def _candidate_payload_from_row(row: dict[str, Any], rank: int) -> dict[str, Any
         "parsed_claims": parsed_claims,
         "github_signals": github_signals,
         "resume_url": row.get("resume_url"),
-        "hire_recommendation_points": row.get("hire_recommendation_points") or candidate_result.get("hire_recommendation_points") or [],
+        "hire_recommendation_points": sanitized_hire_points or [],
         "linkedin_url": row.get("linkedin_url") or candidate_result.get("linkedin_url") or None,
     }
 
@@ -399,6 +505,17 @@ async def _create_candidate_and_enqueue(
                 "embeddings_stored": False,
             }
         ).execute()
+        # Defensive read-after-write check so we don't enqueue a pipeline
+        # against a missing candidate row.
+        verify = (
+            supabase.table("candidates")
+            .select("id")
+            .eq("id", candidate_id)
+            .limit(1)
+            .execute()
+        )
+        if not verify.data:
+            raise RuntimeError("candidate insert was not persisted")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to create candidate record: {e}")
 
@@ -487,6 +604,7 @@ async def test_upload_candidate(
 @router.get("/")
 async def list_candidates(job_id: str):
     try:
+        raw_jd = _load_job_raw_jd(job_id)
         result = (
             supabase.table("candidates")
             .select("*")
@@ -498,7 +616,7 @@ async def list_candidates(job_id: str):
         if not rows:
             return []
 
-        payload = [_candidate_payload_from_row(row, rank=idx + 1) for idx, row in enumerate(rows)]
+        payload = [_candidate_payload_from_row(row, rank=idx + 1, raw_jd=raw_jd) for idx, row in enumerate(rows)]
         return payload
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to list candidates: {e}")
@@ -507,6 +625,7 @@ async def list_candidates(job_id: str):
 @router.get("/{candidate_id}")
 async def get_candidate(job_id: str, candidate_id: str):
     try:
+        raw_jd = _load_job_raw_jd(job_id)
         result = (
             supabase.table("candidates")
             .select("*")
@@ -529,7 +648,7 @@ async def get_candidate(job_id: str, candidate_id: str):
         id_order = [row.get("id") for row in ranked.data or []]
         rank = id_order.index(candidate_id) + 1 if candidate_id in id_order else 1
 
-        return _candidate_payload_from_row(result.data[0], rank=rank)
+        return _candidate_payload_from_row(result.data[0], rank=rank, raw_jd=raw_jd)
     except HTTPException:
         raise
     except Exception as e:

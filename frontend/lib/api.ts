@@ -1,6 +1,9 @@
 import type { CandidateResult, Job, PublicJobInfo } from '@/lib/types'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+const IS_SERVER = typeof window === 'undefined'
+const API_URL = IS_SERVER 
+  ? (process.env.INTERNAL_API_URL || 'http://backend:8000') 
+  : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000')
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {

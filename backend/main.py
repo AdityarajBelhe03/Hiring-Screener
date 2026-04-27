@@ -10,27 +10,25 @@ load_dotenv()
 
 app = FastAPI(title="Hiring Screener API", version="3.0.0")
 
-app.include_router(jobs_router)
-app.include_router(candidates_router)
-app.include_router(apply_router)
-
-import os as _os
-
-_allowed_origins = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
-_vercel_url = _os.getenv("VERCEL_FRONTEND_URL")
-if _vercel_url:
-    _allowed_origins.append(_vercel_url)
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_allowed_origins,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://localhost:3002",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3001",
+        "http://127.0.0.1:3002",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 2. Include Routers
+app.include_router(jobs_router)
+app.include_router(candidates_router)
+app.include_router(apply_router)
 
 @app.get("/health")
 def health_check():

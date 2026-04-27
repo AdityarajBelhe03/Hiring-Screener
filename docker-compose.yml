@@ -8,8 +8,10 @@ services:
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
     volumes:
-      - ./backend:/app          # hot-reload in dev
-      - ./backend/prompts:/app/prompts
+      - ./backend:/app                  # Hot-reload code
+      - ./backend/prompts:/app/prompts  # Hot-reload prompts
+      - model_cache:/root/.cache/torch # Persist local embedding models
+      - model_cache_hf:/root/.cache/huggingface # Persist HuggingFace models
     depends_on:
       - mlflow
     restart: unless-stopped
@@ -17,11 +19,11 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "3002:3000"
     env_file:
       - .env
     environment:
-      - NEXT_PUBLIC_API_URL=http://backend:8000
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
     depends_on:
       - backend
     restart: unless-stopped
@@ -37,4 +39,5 @@ services:
 
 volumes:
   mlflow_data:
-  
+  model_cache:        # For Torch/SentenceTransformers
+  model_cache_hf:     # For HuggingFace models

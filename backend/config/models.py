@@ -52,9 +52,9 @@ def get_chain_3b_llm() -> ChatOpenAI: return _get_llm("_CHAIN_3B_LLM", temperatu
 def get_chain_4_llm() -> ChatOpenAI: return _get_llm("_CHAIN_4_LLM", temperature=0.1)
 
 def get_chain_2_llm() -> ChatOpenAI:
-    # Chain 2 parses a full resume into JSON. It needs a larger
-    # max_tokens budget to prevent truncation on long resumes.
-    chain2_max = int(os.environ.get("CHAIN2_MAX_TOKENS", "24000"))
+    # Chain 2 parses a full resume into JSON. We cap this at 8192
+    # to avoid 'max_completion_tokens' errors on Groq models.
+    chain2_max = min(8192, int(os.environ.get("CHAIN2_MAX_TOKENS", "8192")))
     global _CHAIN_2_LLM
     if _CHAIN_2_LLM is None:
         _CHAIN_2_LLM = _build_llm(temperature=0.1, max_tokens=chain2_max)
@@ -186,7 +186,6 @@ async def ainvoke_with_limit(chain, payload):
             except Exception as exc:
                 last_error = exc
                 if _is_tpd_error(exc):
-                    print(f"[LLM] Daily quota (TPD) exhausted — not retrying")
                     raise
 
                 if not _is_rate_limit_error(exc) or attempt >= LLM_RATE_LIMIT_MAX_RETRIES:

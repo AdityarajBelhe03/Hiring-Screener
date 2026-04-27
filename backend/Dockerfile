@@ -23,7 +23,7 @@ COPY . .
 # Prompts are version-controlled inside the image
 COPY prompts/ /app/prompts/
 
-ENV PORT=8080
+ENV PORT=8000
 EXPOSE $PORT
 
 # Single worker — async FastAPI handles concurrency via asyncio
